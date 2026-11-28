@@ -2,13 +2,19 @@
 
 Aplicación Android en Kotlin y API Spring Boot con PostgreSQL. Android usa una única API y el backend mantiene los datos de todos los dispositivos en PostgreSQL. El tráfico entre Android y Spring Boot usa HTTPS en el entorno público.
 
+## Instalar el APK
+
+Abre el APK firmado en un teléfono Android e inicia sesión con una cuenta habilitada. El APK ya incluye la configuración pública de conexión a Railway.
+
 ## Probar la app en Android Studio
 
 1. Abre la carpeta raíz del proyecto en Android Studio y espera la sincronización de Gradle.
 2. Selecciona **app** y un emulador o teléfono, y pulsa **Run**.
 3. Inicia sesión con una cuenta habilitada.
 
-Con acceso a Internet, la app se conecta por HTTPS a Railway desde cualquier red. La URL pública ya viene configurada en `gradle.properties`. [Backend de Asistencia QR](https://movil.up.railway.app/api/salud)
+Con acceso a Internet, la app se conecta por HTTPS a Railway desde cualquier red. La configuración pública está en `config/android-public.env`, de modo que **Run** funciona al abrir una copia del proyecto. [Backend de Asistencia QR](https://movil.up.railway.app/api/salud)
+
+Gradle lee `ASISTENCIA_API_URL` durante la compilación. Tiene prioridad el parámetro `-P`, seguido de la variable de entorno, el archivo `.env` de la raíz y la configuración pública. El APK solo incorpora la URL elegida. Las credenciales de PostgreSQL y Resend corresponden al backend.
 
 ## Desarrollo con un backend local
 
@@ -62,7 +68,7 @@ DB_POOL_IDLE=0
 2. Configura las referencias de PostgreSQL y `LABOR_SECRET` en **Variables**. Asegura `SERVER_ADDRESS=0.0.0.0` y usa el puerto de `PORT`. En una base vacía, añade temporalmente las variables `ADMIN_DNI`, `ADMIN_NAME` y `ADMIN_PASSWORD` de aprovisionamiento. Si solo vas a usar la asistencia laboral, configura `LEGACY_JOBS_ENABLED=false`.
 3. El volumen de PostgreSQL conserva las fichas, fotos comprimidas y PDF emitidos. Las fotos se sirven por la API autenticada. En Railway Free, ese volumen cubre el almacenamiento de la app y de la base.
 4. Despliega Spring Boot. Con un repositorio privado, configura `/backend` como directorio raíz del servicio. Si usas la CLI de Railway, desde la raíz local del proyecto usa `railway link` y `railway up ./backend --path-as-root --service <nombre-del-backend>`. La raíz de la compilación debe contener el `Dockerfile`.
-5. En **Settings → Networking → Public Networking**, pulsa **Generate Domain** y abre `https://<servicio>.up.railway.app/api/salud`. Si cambias el dominio, actualiza `PUBLIC_BASE_URL` en Railway y `ASISTENCIA_API_URL` en el archivo `gradle.properties` del proyecto. En el backend también puedes asignar `PUBLIC_BASE_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}` después de crear el dominio.
+5. En **Settings → Networking → Public Networking**, pulsa **Generate Domain** y abre `https://<servicio>.up.railway.app/api/salud`. Si cambias el dominio, actualiza `PUBLIC_BASE_URL` en Railway y `ASISTENCIA_API_URL` para la siguiente compilación de Android. En el backend también puedes asignar `PUBLIC_BASE_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}` después de crear el dominio.
 
 [Despliegue con la CLI](https://docs.railway.com/cli/deploying) · [Dominios HTTPS](https://docs.railway.com/networking/domains/working-with-domains) · [Límites de volúmenes](https://docs.railway.com/volumes/reference)
 

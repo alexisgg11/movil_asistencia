@@ -5,7 +5,27 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-val apiUrl = providers.gradleProperty("ASISTENCIA_API_URL").get().trim().trimEnd('/')
+val apiVariable = "ASISTENCIA_API_URL"
+
+fun apiUrlIn(file: String) = providers.fileContents(rootProject.layout.projectDirectory.file(file)).asText
+    .map { contents ->
+        contents.removePrefix("\uFEFF").lineSequence()
+            .map { it.trim().removePrefix("export ").trimStart() }
+            .firstOrNull { it.substringBefore('=').trim() == apiVariable }
+            ?.substringAfter('=', "")
+            ?.trim()
+            ?.removeSurrounding("\"")
+            ?.removeSurrounding("'")
+            .orEmpty()
+    }
+    .filter { it.isNotBlank() }
+
+val apiUrl = providers.gradleProperty(apiVariable)
+    .orElse(providers.environmentVariable(apiVariable))
+    .orElse(apiUrlIn(".env"))
+    .orElse(apiUrlIn("config/android-public.env"))
+    .orNull?.trim()?.trimEnd('/')
+    ?: error("Define ASISTENCIA_API_URL en el entorno o en un archivo de configuración de Android.")
 val emulatorTest = providers.gradleProperty("ASISTENCIA_EMULATOR_TEST").orElse("false").get().toBoolean()
 val apiUri = runCatching { URI(apiUrl) }.getOrNull()
 require(apiUri != null && apiUri.scheme in listOf("http", "https") && apiUri.host != null &&
