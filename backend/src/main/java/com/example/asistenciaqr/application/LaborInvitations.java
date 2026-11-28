@@ -11,6 +11,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
+import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -20,6 +21,7 @@ import static com.example.asistenciaqr.domain.RuleViolation.Kind.INVALID;
 
 @Service
 public class LaborInvitations {
+    private static final Logger log = LoggerFactory.getLogger(LaborInvitations.class);
     private final JdbcWorkers workers;
     private final LaborPeople people;
     private final JdbcCredentials data;
@@ -46,7 +48,7 @@ public class LaborInvitations {
         }
         Prepared result = transactions.execute(status -> prepare(dni, reset));
         if (settings.preview()) {
-            return new Delivery("VISTA_PREVIA", result.expiry(), settings.activationUrl(result.token()));
+            return new Delivery("VISTA_PREVIA", result.expiry(), settings.activationUrl(result.token()), null);
         }
         return retry(result.id());
     }
@@ -82,14 +84,17 @@ public class LaborInvitations {
     private Delivery retry(UUID id) {
         var job = data.mail(id, clock.instant()).orElseThrow(() ->
                 new RuleViolation(CONFLICT, "CORREO_NO_PENDIENTE", "No hay un correo pendiente y vigente."));
-        boolean sent = false;
+        String error = null;
         try {
             mailer.send(id, job.correo(), settings.activationUrl(settings.open(job.tokenProtegido())), job.pdf());
-            sent = true;
+        } catch (ResendMailer.DeliveryFailure ex) {
+            error = ex.getMessage();
+            log.warn("No se completó el envío de la invitación {}. Estado de Resend: {}", id, ex.status());
         } catch (RuntimeException ex) {
-            LoggerFactory.getLogger(LaborInvitations.class).warn("No se completó el envío de la invitación {}.", id);
+            error = "No se pudo preparar el correo de activación.";
+            log.warn("No se pudo preparar el correo de la invitación {}.", id);
         }
-        return new Delivery(data.updateMail(id, sent, clock.instant()), job.venceEn(), null);
+        return new Delivery(data.updateMail(id, error == null, clock.instant()), job.venceEn(), null, error);
     }
 
     private record Prepared(UUID id, String token, Instant expiry) {}

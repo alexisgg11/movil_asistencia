@@ -1,6 +1,7 @@
 package com.example.movil_final.ui
 
 import android.os.SystemClock
+import android.util.LruCache
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.movil_final.domain.*
@@ -40,6 +41,9 @@ class LaborViewModel(private val repository: LaborRepository, private val storag
     private val mutable = MutableStateFlow(LaborState(remembered = storage.restore()))
     val state = mutable.asStateFlow()
     private val tasks = Mutex()
+    private val workerPhotos = object : LruCache<String, ByteArray>(4 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: ByteArray): Int = value.size
+    }
 
     fun login(dni: String, pin: String) {
         if (mutable.value.busy) return
@@ -49,6 +53,7 @@ class LaborViewModel(private val repository: LaborRepository, private val storag
                 val session = repository.login(dni, pin, previous)
                 val remembered = session.qrToken?.let { RememberedQr(session.dni, it) }
                 runCatching { storage.remember(remembered) }
+                workerPhotos.evictAll()
                 mutable.update { it.copy(session = session, remembered = remembered, qr = null, qrError = null,
                     tab = if (session.canScan) LaborTab.SCANNER else LaborTab.QR) }
             } finally {
@@ -62,6 +67,7 @@ class LaborViewModel(private val repository: LaborRepository, private val storag
         execute {
             repository.logout(session)
             storage.remember(null)
+            workerPhotos.evictAll()
             mutable.value = LaborState()
         }
     }
@@ -85,6 +91,22 @@ class LaborViewModel(private val repository: LaborRepository, private val storag
     }
 
     fun dismissMark() = mutable.update { it.copy(mark = null, pending = null, photo = null, confirmedPerson = null) }
+
+    suspend fun workerPhoto(dni: String, id: String): ByteArray? {
+        val session = mutable.value.session ?: return null
+        val key = "$dni/$id"
+        workerPhotos.get(key)?.let { return it }
+        return try {
+            val photo = repository.photo(session, dni, id)
+            if (mutable.value.session != session) return null
+            workerPhotos.put(key, photo)
+            photo
+        } catch (ex: CancellationException) {
+            throw ex
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     fun scan(code: String, location: suspend () -> PunchLocation) {
         if (mutable.value.busy || mutable.value.mark != null || mutable.value.pending != null) return
@@ -121,6 +143,7 @@ class LaborViewModel(private val repository: LaborRepository, private val storag
                 val failure = ex as? AttendanceFailure
                 if (failure?.status == 401) {
                     storage.remember(null)
+                    workerPhotos.evictAll()
                     mutable.update { it.copy(qr = null, remembered = null, session = null, message = failure.message) }
                     return
                 }
@@ -149,6 +172,7 @@ class LaborViewModel(private val repository: LaborRepository, private val storag
                 } catch (ex: Exception) {
                     val error = ex as? AttendanceFailure
                     if (error?.status == 401 && mutable.value.session != null) {
+                        workerPhotos.evictAll()
                         mutable.update { it.copy(session = null, message = error.message) }
                     } else {
                         mutable.update { it.copy(message = error?.message ?: "No se pudo completar la operación.") }

@@ -35,7 +35,6 @@ private val historyLocale = Locale.forLanguageTag("es-PE")
 private val dateWithWeekday = DateTimeFormatter.ofPattern("EEE d MMM", historyLocale)
 private val detailDate = DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", historyLocale)
 private enum class AttendanceLayout { TABLE, PERSONAL, PANEL }
-private enum class PanelPeriod(val label: String) { DAY("Día"), WEEK("Semana"), MONTH("Mes") }
 
 @Composable
 internal fun LaborHistoryScreen(
@@ -352,78 +351,6 @@ private fun PanelSummary(data: LaborSummary, singleDay: Boolean) {
                         Text(label, textAlign = TextAlign.Center, color = Color(0xFFC0D9F2),
                             style = MaterialTheme.typography.labelSmall)
                     }
-                }
-            }
-        }
-    }
-}
-
-private data class ChartBar(val label: String, val count: Int, val color: Color)
-
-@Composable
-private fun PanelChart(
-    summary: LaborSummary?, start: LocalDate, end: LocalDate, scale: PanelPeriod, change: (PanelPeriod) -> Unit
-) {
-    val blue = Color(0xFF8EBBEA)
-    val bars = when (scale) {
-        PanelPeriod.DAY -> listOf(
-            ChartBar("A tiempo", summary?.onTime ?: 0, blue),
-            ChartBar("Tardanza", summary?.late ?: 0, Color(0xFFE4A24E)),
-            ChartBar("Inasistencia", summary?.absent ?: 0, Color(0xFFDA7A78))
-        )
-        PanelPeriod.WEEK -> (0..6).map { position ->
-            val day = start.plusDays(position.toLong())
-            val label = day.format(DateTimeFormatter.ofPattern("EEE", historyLocale)).replace(".", "")
-                .replaceFirstChar { it.titlecase(historyLocale) }
-            ChartBar(label, summary?.rows?.count { it.date == day && it.entry != null } ?: 0, blue)
-        }
-        PanelPeriod.MONTH -> {
-            val month = YearMonth.from(start)
-            val count = (month.lengthOfMonth() + 6) / 7
-            (1..count).map { week ->
-                ChartBar("Sem. $week", summary?.rows?.count {
-                    YearMonth.from(it.date) == month && (it.date.dayOfMonth - 1) / 7 + 1 == week && it.entry != null
-                } ?: 0, blue)
-            }
-        }
-    }
-    val maximum = bars.maxOf { it.count }.coerceAtLeast(1)
-    ContentCard(padding = PaddingValues(horizontal = 14.dp, vertical = 11.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            val title = when (scale) {
-                PanelPeriod.DAY -> if (start == end) "Asistencias del día" else "Asistencias del período"
-                PanelPeriod.WEEK -> "Asistencias en 7 días"
-                PanelPeriod.MONTH -> "Asistencias del mes"
-            }
-            Text(title, color = DeepBlue, fontSize = 15.sp, fontWeight = FontWeight(650))
-            summary?.let {
-                Surface(color = Color(0xFFE8F2FF), shape = RoundedCornerShape(20.dp)) {
-                    Box(Modifier.sizeIn(minWidth = 28.dp, minHeight = 28.dp).padding(horizontal = 7.dp),
-                        contentAlignment = Alignment.Center) {
-                        Text((it.onTime + it.late).toString(), color = Color(0xFF165D9B),
-                            style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-            Spacer(Modifier.weight(1f))
-            Text(start.format(DateTimeFormatter.ofPattern("MMMM", historyLocale)).replaceFirstChar { it.titlecase(historyLocale) },
-                color = MutedBlue, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        LaborSegments(PanelPeriod.entries.map { it.label }, scale.ordinal) { change(PanelPeriod.entries[it]) }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            bars.forEach { bar ->
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(bar.count.toString(), color = MutedBlue, style = MaterialTheme.typography.bodySmall)
-                    val shape = RoundedCornerShape(5.dp)
-                    Box(Modifier.width(29.dp).height(59.dp).clip(shape)
-                        .background(Color(0xFFEDF3FA)), contentAlignment = Alignment.BottomCenter) {
-                        if (bar.count > 0) Box(Modifier.fillMaxWidth().height((59f * bar.count / maximum).dp)
-                            .background(bar.color, shape))
-                    }
-                    Text(bar.label, textAlign = TextAlign.Center, color = MutedBlue,
-                        style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

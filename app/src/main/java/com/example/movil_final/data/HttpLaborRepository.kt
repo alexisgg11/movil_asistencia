@@ -73,8 +73,16 @@ class HttpLaborRepository(endpoint: String?) : LaborRepository {
         request("GET", "/areas", session).array().objects { it.catalog() }
 
     override suspend fun phonePrefixes(session: LaborSession): List<PhonePrefix> =
-        request("GET", "/prefijos", session).array().objects {
-            PhonePrefix(it.getString("prefijo"), it.getString("pais"))
+        request("GET", "/prefijos", session).array().objects { entry ->
+            val fallback = PhonePrefix.fallback(entry.getString("prefijo"), entry.getString("pais"))
+            fallback.copy(
+                regions = entry.optJSONArray("regiones")?.let { array -> List(array.length(), array::getString) }
+                    ?: fallback.regions,
+                lengths = entry.optJSONArray("longitudes")?.let { array -> List(array.length(), array::getInt) }
+                    ?: fallback.lengths,
+                nationalPattern = if (entry.has("patronNacional")) entry.text("patronNacional") else fallback.nationalPattern,
+                help = entry.text("ayuda") ?: fallback.help
+            )
         }
 
     override suspend fun districts(session: LaborSession, search: String): List<DistrictOption> =
@@ -177,7 +185,7 @@ class HttpLaborRepository(endpoint: String?) : LaborRepository {
         getString("origen"), text("ipPuesto"), text("ipTrabajador"), text("cargo"), text("area"))
 
     private fun JSONObject.delivery() =
-        DeliveryStatus(getString("estado"), Instant.parse(getString("venceEn")), text("enlaceDePrueba"))
+        DeliveryStatus(getString("estado"), Instant.parse(getString("venceEn")), text("enlaceDePrueba"), text("mensaje"))
 
     private fun JSONObject.policy() = StationPolicy(getString("sede"), getString("zona"), getDouble("latitud"),
         getDouble("longitud"), getInt("radio"), LocalTime.parse(getString("inicio")), LocalTime.parse(getString("fin")),

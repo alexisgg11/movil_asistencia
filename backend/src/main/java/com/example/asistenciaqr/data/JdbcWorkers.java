@@ -28,6 +28,10 @@ public class JdbcWorkers {
               EXISTS(SELECT 1 FROM asistencia_qr.carne x WHERE x.dni=t.dni AND x.revocado_en IS NULL) AS carne_vigente,
               EXISTS(SELECT 1 FROM asistencia_qr.cuenta_rol r WHERE r.dni=t.dni AND r.rol='PORTERO') AS lector
             """ + WORKERS;
+    private static final String PHONE_PREFIXES = """
+            SELECT prefijo, pais, regiones, longitudes, patron_nacional, ayuda
+            FROM asistencia_qr.prefijo_telefonico
+            """;
     private final JdbcTemplate jdbc;
 
     public JdbcWorkers(JdbcTemplate jdbc) {
@@ -106,14 +110,18 @@ public class JdbcWorkers {
     }
 
     public List<PhonePrefix> phonePrefixes() {
-        return jdbc.query("SELECT prefijo,pais FROM asistencia_qr.prefijo_telefonico ORDER BY orden,pais",
-                (row, index) -> new PhonePrefix(row.getString(1), row.getString(2)));
+        return jdbc.query(PHONE_PREFIXES + " ORDER BY orden,pais", JdbcWorkers::phonePrefix);
     }
 
-    public boolean hasPhonePrefix(String prefix) {
-        return Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT EXISTS(SELECT 1 FROM asistencia_qr.prefijo_telefonico WHERE prefijo=?)",
-                Boolean.class, prefix));
+    public Optional<PhonePrefix> phonePrefix(String prefix) {
+        return jdbc.query(PHONE_PREFIXES + " WHERE prefijo=?", JdbcWorkers::phonePrefix, prefix).stream().findFirst();
+    }
+
+    private static PhonePrefix phonePrefix(ResultSet row, int at) throws SQLException {
+        return new PhonePrefix(row.getString("prefijo"), row.getString("pais"),
+                List.of((String[]) row.getArray("regiones").getArray()),
+                List.of((Integer[]) row.getArray("longitudes").getArray()),
+                row.getString("patron_nacional"), row.getString("ayuda"));
     }
 
     public Optional<String> districtName(String id) {

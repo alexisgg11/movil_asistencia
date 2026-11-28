@@ -92,13 +92,10 @@ public class LaborPeople {
                 Objects.equals(previous.prefijo(), draft.prefijo())) return;
         String phone = draft.telefono();
         if (phone == null) return;
-        String prefix = draft.prefijo();
-        if (prefix == null || !workers.hasPhonePrefix(prefix)) throw invalid("Selecciona el código de país del teléfono.");
-        if ("+51".equals(prefix) && !phone.matches("(?:9[0-9]{8}|[1-8][0-9]{7})")) {
-            throw invalid("En Perú usa 9 dígitos para un móvil o 8 para un fijo con código de área.");
-        }
-        if (!phone.matches("[0-9]{5,14}") || prefix.length() - 1 + phone.length() > 15) {
-            throw invalid("Revisa la longitud del teléfono y su código de país.");
+        PhonePrefix rule = workers.phonePrefix(draft.prefijo())
+                .orElseThrow(() -> invalid("Selecciona el código de país del teléfono."));
+        if (!rule.accepts(phone)) {
+            throw invalid(Objects.requireNonNullElse(rule.ayuda(), "Revisa la longitud del teléfono y su código de país."));
         }
     }
 

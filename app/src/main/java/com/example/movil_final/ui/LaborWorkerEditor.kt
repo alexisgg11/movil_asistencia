@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.movil_final.domain.*
 import kotlinx.coroutines.delay
 
@@ -41,6 +42,7 @@ internal fun WorkerEditor(
     var catalog by remember { mutableStateOf<String?>(null) }
     var chooseDistrict by remember { mutableStateOf(false) }
     var choosePrefix by remember { mutableStateOf(false) }
+    var exceedsPhoneLimit by remember { mutableStateOf(false) }
     val picture = current?.let { workerPhoto(it, model) }
     val focus = LocalFocusManager.current
 
@@ -61,7 +63,11 @@ internal fun WorkerEditor(
         ?: "El nombre completo admite hasta 120 caracteres.".takeIf {
             draft.firstNames.trim().length + draft.lastNames.trim().length + 1 > 120
         }
-    val phoneError = phoneError(draft, current?.form)
+    val prefix = remember(prefixes, draft.prefix) {
+        prefixes.firstOrNull { it.code == draft.prefix } ?: PhonePrefix.fallback(draft.prefix)
+    }
+    val phoneError = if (exceedsPhoneLimit) "Máximo ${prefix.maxDigits} dígitos."
+        else phoneError(draft, current?.form, prefix)
     val emailError = "Ingresa un correo válido.".takeIf {
         draft.email.isNotBlank() && !Patterns.EMAIL_ADDRESS.matcher(draft.email.trim()).matches()
     }
@@ -136,12 +142,16 @@ internal fun WorkerEditor(
             }
             2 -> {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LaborSelect("Código", draft.prefix, { choosePrefix = true }, Modifier.width(91.dp),
-                        enabled = !state.busy && prefixes.isNotEmpty())
+                    LaborSelect("Código", draft.prefix, { choosePrefix = true },
+                        Modifier.width(if (prefix.regions.size > 1) 133.dp else 112.dp),
+                        enabled = !state.busy && prefixes.isNotEmpty(), leadingContent = { PhoneFlags(prefix) })
                     LaborField("Teléfono", draft.phone, { value ->
-                        draft = draft.copy(phone = value.filter { it in '0'..'9' }.take(14))
-                    }, Modifier.weight(1f), keyboard = KeyboardType.Phone,
-                        error = phoneError.takeIf { showErrors || draft.phone.isNotBlank() })
+                        val digits = value.filter { it in '0'..'9' }
+                        val accepted = digits.length <= prefix.maxDigits || digits.length < draft.phone.length
+                        exceedsPhoneLimit = !accepted
+                        if (accepted) draft = draft.copy(phone = digits)
+                    }, Modifier.weight(1f), enabled = !state.busy, keyboard = KeyboardType.Phone,
+                        error = phoneError.takeIf { exceedsPhoneLimit || showErrors || draft.phone.isNotBlank() })
                 }
                 LaborField("Correo electrónico", draft.email, { draft = draft.copy(email = it.trimStart().take(254)) },
                     keyboard = KeyboardType.Email, error = emailError.takeIf { showErrors || draft.email.isNotBlank() })
@@ -171,6 +181,7 @@ internal fun WorkerEditor(
     if (choosePrefix) {
         PhonePrefixPicker(prefixes, draft.prefix, { choosePrefix = false }) {
             draft = draft.copy(prefix = it)
+            exceedsPhoneLimit = false
             choosePrefix = false
         }
     }
@@ -209,17 +220,12 @@ private fun nameError(value: String, previous: String?): String? {
     return "Usa letras, espacios, guiones o apóstrofos.".takeUnless { personalName.matches(name) }
 }
 
-private fun phoneError(draft: WorkerDraft, previous: WorkerDraft?): String? {
+private fun phoneError(draft: WorkerDraft, previous: WorkerDraft?, prefix: PhonePrefix): String? {
     if (draft.phone.isBlank() || (draft.phone == previous?.phone && draft.prefix == previous.prefix)) return null
-    return if (draft.prefix == "+51") {
-        "Usa 9 dígitos para un móvil o 8 para un fijo.".takeUnless {
-            draft.phone.matches(Regex("(?:9[0-9]{8}|[1-8][0-9]{7})"))
-        }
-    } else {
-        "Revisa la longitud del número.".takeUnless {
-            draft.phone.length >= 5 && draft.phone.length + draft.prefix.length - 1 <= 15
-        }
-    }
+    if (prefix.accepts(draft.phone)) return null
+    return prefix.help ?: if (prefix.lengths.size in 1..3) {
+        "Escribe ${prefix.lengths.joinToString(" o ")} dígitos."
+    } else "Revisa la longitud del número."
 }
 
 @Composable
@@ -271,7 +277,7 @@ private fun PhonePrefixPicker(
         val filtered = options.filter { it.code.contains(query.trim()) || it.country.contains(query.trim(), true) }
         if (filtered.isEmpty()) Text("No hay códigos para esa búsqueda.", color = MutedBlue)
         filtered.forEach { prefix ->
-            SelectionRow(prefix.country, prefix.code, prefix.code == selected) { choose(prefix.code) }
+            SelectionRow(prefix.country, prefix.code, prefix.code == selected, prefix) { choose(prefix.code) }
         }
     }
 }
@@ -307,10 +313,13 @@ private fun DistrictPicker(
 }
 
 @Composable
-private fun SelectionRow(name: String, detail: String, selected: Boolean = false, choose: () -> Unit) {
+private fun SelectionRow(
+    name: String, detail: String, selected: Boolean = false, prefix: PhonePrefix? = null, choose: () -> Unit
+) {
     Column {
         Row(Modifier.fillMaxWidth().clickable(onClick = choose).padding(vertical = 8.dp, horizontal = 5.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            prefix?.let { PhoneFlags(it) }
             Column(Modifier.weight(1f)) {
                 Text(name, color = DeepBlue, fontWeight = FontWeight.SemiBold)
                 Text(detail, color = MutedBlue, style = MaterialTheme.typography.bodySmall)
@@ -320,4 +329,18 @@ private fun SelectionRow(name: String, detail: String, selected: Boolean = false
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
+}
+
+@Composable
+private fun PhoneFlags(prefix: PhonePrefix) {
+    val flags = remember(prefix.regions) {
+        buildString {
+            for (region in prefix.regions) {
+                if (region.length == 2 && region.all { it in 'A'..'Z' }) {
+                    region.forEach { appendCodePoint(0x1F1E6 + (it - 'A')) }
+                }
+            }
+        }
+    }
+    if (flags.isNotEmpty()) Text(flags, fontSize = 15.sp)
 }

@@ -73,7 +73,7 @@ internal fun LaborPeopleScreen(state: LaborState, model: LaborViewModel, save: S
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                         val (background, foreground) = directoryAvatars[Math.floorMod(worker.form.dni.hashCode(), directoryAvatars.size)]
-                        LaborAvatar(null, worker.name, 44, background, foreground)
+                        LaborAvatar(workerPhoto(worker, model), worker.name, 44, background, foreground)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(worker.name, fontSize = 15.sp, fontWeight = FontWeight(650), color = DeepBlue)
                             worker.job?.let { Text(it, color = MutedBlue, style = MaterialTheme.typography.bodySmall) }
@@ -296,6 +296,7 @@ private fun CardManager(worker: WorkerRecord, state: LaborState, model: LaborVie
                 TextButton(onClick = { openBrowser(context, url) }) { Text("Abrir enlace de prueba") }
             }
             if (result.status == "ERROR") {
+                result.message?.let { Text(it, color = MutedBlue, style = MaterialTheme.typography.bodyMedium) }
                 TextButton(onClick = { model.withAccount({ retryMail(it, worker) }) { delivery = it } }, enabled = !state.busy) {
                     Text("Reintentar envío")
                 }
@@ -398,10 +399,10 @@ internal fun WorkerIdentity(worker: WorkerRecord, picture: ByteArray?, photo: ((
 
 @Composable
 internal fun workerPhoto(worker: WorkerRecord, model: LaborViewModel): ByteArray? {
-    var bytes by remember(worker.photo) { mutableStateOf<ByteArray?>(null) }
-    LaunchedEffect(worker.photo) {
-        worker.photo?.let { id -> model.withAccount({ photo(it, worker.form.dni, id) }) { bytes = it } }
-    }
+    val dni = worker.form.dni
+    val id = worker.photo ?: worker.officialPhoto
+    var bytes by remember(dni, id) { mutableStateOf<ByteArray?>(null) }
+    LaunchedEffect(dni, id) { bytes = id?.let { model.workerPhoto(dni, it) } }
     return bytes
 }
 

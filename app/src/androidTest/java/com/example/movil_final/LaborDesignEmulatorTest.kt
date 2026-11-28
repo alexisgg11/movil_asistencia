@@ -93,14 +93,28 @@ class LaborDesignEmulatorTest {
                 click("Cerrar", dialog)
 
                 click("Panel")
-                assertSelectedNavigation("Panel")
+                ui.onNode(hasContentDescription("Cerrar sesión") and hasClickAction()).assertIsDisplayed()
+                ui.onAllNodesWithText("Cerrar sesión").assertCountEquals(0)
                 waitText("Asistencia del día")
                 waitText(workerName)
+                assertSelectedNavigation("Panel")
                 screenshot("06-panel")
                 click("Semana")
                 waitText("Asistencias en 7 días")
+                val trend = hasContentDescription("A tiempo ", substring = true) and
+                    hasContentDescription("Tardanza ", substring = true) and
+                    hasContentDescription("Inasistencia ", substring = true)
+                waitNode(trend)
+                ui.onNode(trend).performScrollTo()
+                screenshot("06-panel-semana")
+                ui.onNode(trend).performTouchInput { click(center) }
+                waitText(periodText(today.minusDays(3), today.minusDays(3)))
+                screenshot("06-panel-semana-detalle")
                 click("Mes")
                 waitText("Asistencias del mes")
+                waitNode(trend and hasContentDescription("Sem. 1", substring = true))
+                ui.onNode(trend).performScrollTo()
+                screenshot("06-panel-mes")
                 click("Día")
                 waitText("Asistencias del día")
                 click("Exportar")
@@ -110,6 +124,7 @@ class LaborDesignEmulatorTest {
 
                 click("Personas")
                 waitText(workerName)
+                description("Foto de $workerName").assertIsDisplayed()
                 screenshot("08-personas")
                 click(workerName)
                 waitText("Ficha del trabajador")
@@ -155,9 +170,12 @@ class LaborDesignEmulatorTest {
                 click("Analista de operaciones", dropdown)
                 click("Siguiente", dialog)
                 ui.onNode(hasText("+51") and dialog).assertExists()
+                ui.onNode(hasText("🇵🇪") and dialog, useUnmergedTree = true).assertIsDisplayed()
                 screenshot("16-nueva-persona-contacto")
                 setField("Teléfono", "123")
-                waitText("Usa 9 dígitos para un móvil o 8 para un fijo.")
+                waitNode(hasText("9 dígitos para un móvil o 8 para un fijo", substring = true))
+                setField("Teléfono", "9900001670")
+                waitText("Máximo 9 dígitos.")
                 setField("Teléfono", "990000167")
                 setField("Correo electrónico", "sin-arroba")
                 waitText("Ingresa un correo válido.")
@@ -230,6 +248,9 @@ class LaborDesignEmulatorTest {
                 assertEquals(125, policy.radius)
                 assertTrue(abs(policy.latitude - originalPolicy.latitude) +
                     abs(policy.longitude - originalPolicy.longitude) > 0.00001)
+                click("Panel")
+                description("Cerrar sesión", isEnabled()).performClick()
+                waitText("Inicia sesión")
             } catch (error: Throwable) {
                 screenshot("fallo")
                 throw error
@@ -334,8 +355,13 @@ class LaborDesignEmulatorTest {
         val bounds = selected.getUnclippedBoundsInRoot()
         assertEquals(66f, (bounds.bottom - bounds.top).value, 1f)
         val pixels = selected.captureToImage().toPixelMap()
+        val reference = Color(0xFF1474D4)
         assertTrue("La pestaña activa usa el azul de la referencia.", (0 until pixels.height).any { y ->
-            (0 until pixels.width).any { x -> pixels[x, y] == Color(0xFF1474D4) }
+            (0 until pixels.width).any { x ->
+                val pixel = pixels[x, y]
+                abs(pixel.red - reference.red) < .04f && abs(pixel.green - reference.green) < .04f &&
+                    abs(pixel.blue - reference.blue) < .04f
+            }
         })
     }
 

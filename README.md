@@ -74,12 +74,14 @@ DB_POOL_IDLE=0
 
 ## Correo con Resend
 
-1. En **Variables** del backend, guarda la clave de envío de Resend como `RESEND_API_KEY` y configura `MAIL_MODE=resend`. Establece `PUBLIC_BASE_URL` con la URL HTTPS del backend.
-2. Para la primera prueba, configura `MAIL_FROM=onboarding@resend.dev` y usa como destinatario el correo asociado a tu cuenta Resend. El backend puede usar el dominio HTTPS de Railway para el enlace de activación. Para enviar a otros destinatarios, verifica en Resend un dominio remitente cuyo DNS controles y usa una dirección de ese dominio en `MAIL_FROM`.
-3. Emite una invitación desde la ficha de prueba. Verifica el enlace de 24 horas y el PDF adjunto. Para repetir un envío con error, abre **Acceso y carné** y pulsa **Reintentar envío**.
-4. Para activar la consulta de DNI, configura `APISPERU_TOKEN`. El registro manual de nombres permite preparar fichas mientras se configura ese servicio.
+1. En **Domains → Add Domain**, agrega un dominio o subdominio cuyo DNS puedas administrar. Publica los registros de envío que muestra Resend, incluido DKIM y los registros SPF y MX del retorno. Pulsa **Verify DNS Records** y espera a que el dominio quede verificado para envío.
+2. En **Variables** del backend de Railway, usa `MAIL_MODE=resend`, guarda la clave de envío de la cuenta como `RESEND_API_KEY` y configura `MAIL_FROM` con una dirección del dominio verificado, por ejemplo `Asistencia QR <asistencia@avisos.tudominio.com>`. Mantén `PUBLIC_BASE_URL` con la URL HTTPS pública del backend para el enlace de activación. Aplica los cambios en Railway.
+3. Desde **Acceso y carné**, emite una invitación de prueba a un correo que puedas revisar. En **Emails** de Resend, comprueba la entrega y revisa en el destinatario el enlace de 24 horas y el PDF. Si hay una invitación vigente con error, usa **Reintentar envío**.
+4. Para probar con la cuenta propietaria de Resend puedes usar `MAIL_FROM=onboarding@resend.dev` y dirigir el envío al correo asociado a esa cuenta.
 
-[Destinatarios de prueba de Resend](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain) · [Permisos de las claves](https://resend.com/changelog/new-api-key-permissions)
+[Verificar el dominio en Resend](https://resend.com/docs/add-a-domain) · [Destinatarios de prueba](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain) · [Permisos de las claves](https://resend.com/changelog/new-api-key-permissions)
+
+Para activar la consulta de DNI, configura `APISPERU_TOKEN` en Railway. El formulario permite registrar los nombres manualmente.
 
 ## Pruebas
 
