@@ -242,7 +242,7 @@ private fun AttendanceChart(data: LaborSummary, start: LocalDate, end: LocalDate
 private fun AttendanceRow(row: LaborRow, table: Boolean, showDate: Boolean, detail: () -> Unit) {
     Surface(Modifier.fillMaxWidth().clickable(onClick = detail), color = Color.White,
         shape = RoundedCornerShape(if (table) 4.dp else 9.dp)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 66.dp).padding(9.dp), verticalAlignment = Alignment.CenterVertically,
+        Row(Modifier.fillMaxWidth().heightIn(min = if (table) 82.dp else 100.dp).padding(12.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (table) Text(row.name, fontWeight = FontWeight.Bold)
@@ -254,7 +254,7 @@ private fun AttendanceRow(row: LaborRow, table: Boolean, showDate: Boolean, deta
                 if (table) {
                     listOf(row.entry, row.exit).forEach { value ->
                         Text(value?.timestamp?.punchTime()?.take(5) ?: "—",
-                            Modifier.width(66.dp), textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Modifier.width(66.dp), textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     }
                 } else Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     TimeLabel("Entrada", row.entry, Symbol.Entry)
@@ -274,7 +274,7 @@ private fun Status(status: String) {
         else -> Triple("Por marcar", Symbol.Clock, MutedBlue)
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        AppIcon(symbol, Modifier.size(19.dp), color)
+        AppIcon(symbol, Modifier.size(23.dp), color)
         Text(label, color = color, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -283,9 +283,9 @@ private fun Status(status: String) {
 private fun TimeLabel(label: String, value: LaborMark?, icon: Symbol) {
     Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
         AppIcon(icon, Modifier.size(16.dp), MutedBlue)
-        Text(label, fontWeight = FontWeight.Medium, color = MutedBlue, fontSize = 13.sp)
+        Text(label, fontWeight = FontWeight.Medium, color = MutedBlue, fontSize = 15.sp)
         Text(value?.timestamp?.punchTime()?.take(5) ?: "—", fontWeight = FontWeight.Bold,
-            fontSize = 15.sp, color = DeepBlue)
+            fontSize = 18.sp, color = DeepBlue)
     }
 }
 

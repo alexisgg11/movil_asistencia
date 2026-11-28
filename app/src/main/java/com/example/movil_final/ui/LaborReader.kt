@@ -26,18 +26,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.movil_final.BuildConfig
-import com.example.movil_final.data.QrCodec
 import com.example.movil_final.data.StationLocation
 import com.example.movil_final.domain.PunchType
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 internal val laborZone = ZoneId.of("America/Lima")
 private val clockFormat = DateTimeFormatter.ofPattern("HH:mm:ss").withZone(laborZone)
@@ -49,7 +44,6 @@ internal fun Instant.punchTime(): String = clockFormat.format(this)
 internal fun LaborReader(state: LaborState, model: LaborViewModel) {
     val context = LocalContext.current
     val position = remember(context) { StationLocation(context) }
-    val scope = rememberCoroutineScope()
     var clock by remember { mutableStateOf(Instant.now()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -72,26 +66,6 @@ internal fun LaborReader(state: LaborState, model: LaborViewModel) {
         }
     }
 
-    val importImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) scope.launch {
-            val decoded = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openInputStream(uri)?.use { input ->
-                        BitmapFactory.decodeStream(input)?.let { bitmap ->
-                            try {
-                                val pixels = IntArray(bitmap.width * bitmap.height)
-                                bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-                                QrCodec.decodeImage(pixels, bitmap.width, bitmap.height)
-                            } finally {
-                                bitmap.recycle()
-                            }
-                        }
-                    }
-                }.getOrNull()
-            }
-            if (decoded == null) model.notify("No se encontró un QR legible en la imagen.") else scan(decoded)
-        }
-    }
     val scanning = !state.busy && state.pending == null && state.mark == null && waiting == null
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 15.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -102,9 +76,6 @@ internal fun LaborReader(state: LaborState, model: LaborViewModel) {
             style = MaterialTheme.typography.titleMedium, color = MutedBlue, textAlign = TextAlign.Center)
         QrScanner(scanning, ::scan)
         if (scanning) WaitingForQr()
-        if (BuildConfig.DEBUG) {
-            TextButton(onClick = { importImage.launch("image/*") }, enabled = scanning) { Text("Leer imagen QR") }
-        }
     }
     state.pending?.let { pending ->
         AlertDialog(onDismissRequest = { if (!state.busy) model.dismissMark() },
@@ -131,14 +102,15 @@ internal fun LaborReader(state: LaborState, model: LaborViewModel) {
     }
     state.mark?.let { mark ->
         val entry = mark.type == PunchType.ENTRADA
-        AlertDialog(onDismissRequest = model::dismissMark,
-            title = { Text(if (entry) "Entrada registrada" else "Salida registrada") },
-            text = {
+        LaborDialog(if (entry) "Entrada registrada" else "Salida registrada", model::dismissMark,
+            actions = { Button(model::dismissMark, shape = RoundedCornerShape(9.dp)) { Text("Listo") } }) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(mark.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                    HorizontalDivider()
+                    Text(if (entry) "Hora de entrada" else "Hora de salida", color = MutedBlue)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(mark.timestamp.punchTime(), style = MaterialTheme.typography.headlineMedium, color = DeepBlue)
+                        Text(mark.timestamp.punchTime(), fontSize = 34.sp, fontWeight = FontWeight.Bold, color = DeepBlue)
                         if (entry && mark.lateMinutes > 0) {
                             Surface(color = Color(0xFFFFF0D0), shape = RoundedCornerShape(12.dp)) {
                                 Text("Tardanza", Modifier.padding(horizontal = 11.dp, vertical = 5.dp), color = Color(0xFF785017))
@@ -146,12 +118,11 @@ internal fun LaborReader(state: LaborState, model: LaborViewModel) {
                         }
                     }
                     HorizontalDivider()
-                    Text(if (mark.source == "CARNE") "Origen: Carné QR" else "Origen: Celular")
-                    mark.stationIp?.let { Text("IP del lector: $it", color = MutedBlue) }
-                    mark.workerIp?.let { Text("IP del celular: $it", color = MutedBlue) }
+                    DetailValue("Origen de la marcación", if (mark.source == "CARNE") "Carné QR" else "Celular")
+                    mark.stationIp?.let { DetailValue("IP del lector", it) }
+                    mark.workerIp?.let { DetailValue("IP del celular", it) }
                 }
-            },
-            confirmButton = { Button(model::dismissMark) { Text("Listo") } })
+        }
     }
 }
 

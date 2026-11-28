@@ -160,7 +160,6 @@ private fun CameraPreview(enabled: Boolean, onCode: (String) -> Unit) {
             AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
             FinderFrame(Modifier.fillMaxSize())
         }
-        Text("Coloca el QR personal dentro del recuadro.", color = MutedBlue, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

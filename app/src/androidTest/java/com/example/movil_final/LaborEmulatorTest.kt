@@ -46,12 +46,14 @@ class LaborEmulatorTest {
         val password = requireNotNull(args.getString("adminPassword"))
         val employeeDni = requireNotNull(args.getString("employeeDni"))
         val cardDni = requireNotNull(args.getString("cardDni"))
-        val pin = "054286"
+        val pin = requireNotNull(args.getString("employeePin"))
         val data = HttpLaborRepository(apiUrl)
 
-        val earlyLogin = runCatching { runBlocking { data.login(employeeDni, pin, null) } }.exceptionOrNull()
-        assertTrue(earlyLogin is AttendanceFailure && earlyLogin.status == 401)
-        activateInWebView(activation, pin)
+        if (args.getString("alreadyActivated") != "true") {
+            val earlyLogin = runCatching { runBlocking { data.login(employeeDni, pin, null) } }.exceptionOrNull()
+            assertTrue(earlyLogin is AttendanceFailure && earlyLogin.status == 401)
+            activateInWebView(activation, pin)
+        }
 
         ActivityScenario.launch(MainActivity::class.java).use {
             loginWithPin(employeeDni, pin, locked = false)
@@ -65,7 +67,10 @@ class LaborEmulatorTest {
             waitForText("Mi perfil")
             ui.onNodeWithText("Mi perfil").performClick()
             waitForDescription("Cerrar sesión")
-            ui.onNodeWithContentDescription("Cerrar sesión").performClick()
+            ui.waitUntil(timeoutMillis = 20_000) {
+                ui.onAllNodes(hasContentDescription("Cerrar sesión") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
+            ui.onNode(hasContentDescription("Cerrar sesión") and isEnabled()).performClick()
             waitForText("Inicia sesión")
         }
         ActivityScenario.launch(MainActivity::class.java).use { activity ->
@@ -84,7 +89,7 @@ class LaborEmulatorTest {
             }
             sendScan(activity, requireNotNull(QrCodec.decodeImage(qrPixels, matrix.width, matrix.height)))
             waitForText("Entrada registrada")
-            ui.onNodeWithText("Origen: Celular").assertExists()
+            ui.onNodeWithText("Celular").assertExists()
             ui.onNodeWithText("Listo").performClick()
 
             val administrator = runBlocking { data.login(adminDni, password, null) }
@@ -98,7 +103,7 @@ class LaborEmulatorTest {
             assertTrue(before.rows.none { it.entry != null })
             ui.onNodeWithText("Confirmar entrada").performClick()
             waitForText("Entrada registrada")
-            ui.onNodeWithText("Origen: Carné QR").assertExists()
+            ui.onNodeWithText("Carné QR").assertExists()
             val mark = runBlocking { data.history(administrator, RangeFilter(today, dni = cardDni)) }
             assertEquals("CARNE", mark.rows.single().entry?.source)
             val mobileMark = runBlocking { data.history(administrator, RangeFilter(today, dni = employeeDni)) }

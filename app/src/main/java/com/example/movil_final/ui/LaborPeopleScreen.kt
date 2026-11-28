@@ -4,6 +4,8 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -21,6 +23,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.graphics.Color
 import com.example.movil_final.domain.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -47,7 +52,7 @@ internal fun LaborPeopleScreen(state: LaborState, model: LaborViewModel, save: S
             IconButton(onClick = { config = true }, enabled = !state.busy) {
                 AppIcon(Symbol.Settings, description = "Configuración de asistencias")
             }
-            Button({ selected = null; editor = true }, enabled = !state.busy) { Text("Nueva persona") }
+            Button({ selected = null; editor = true }, enabled = !state.busy, shape = RoundedCornerShape(9.dp)) { Text("Nueva persona") }
         }
         LineField("Buscar por nombre o DNI", filter, { filter = it; page = 1 })
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -115,23 +120,39 @@ private fun WorkerDossier(worker: WorkerRecord, state: LaborState, model: LaborV
         return
     }
     LaborDialog("Ficha del trabajador", close, actions = {
-        TextButton(close) { Text("Cerrar") }
-        if (tab == 0) Button(edit, enabled = !state.busy) { Text("Editar") }
+        OutlinedButton(close, shape = RoundedCornerShape(9.dp)) { Text("Cerrar") }
+        if (tab == 0) Button(edit, enabled = !state.busy, shape = RoundedCornerShape(9.dp)) { Text("Editar") }
     }) {
         WorkerIdentity(worker, picture) { picker() }
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        TabRow(selectedTabIndex = tab, containerColor = Color.White) {
             listOf("Datos", "Horario", "Historial").forEachIndexed { index, label ->
-                SegmentedButton(tab == index, { tab = index }, SegmentedButtonDefaults.itemShape(index, 3),
-                    label = { Text(label) })
+                Tab(selected = tab == index, onClick = { tab = index },
+                    modifier = Modifier.background(if (tab == index) MaterialTheme.colorScheme.primaryContainer else Color.Transparent),
+                    text = { Text(label, style = MaterialTheme.typography.titleSmall) })
             }
         }
         when (tab) {
             0 -> {
-                PersonalDetails(worker)
-                JobDetails(worker)
-                OutlinedButton(onClick = { card = true }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
-                    Text("Acceso y carné")
+                InformationRow(Symbol.Identity, "DNI", worker.form.dni)
+                worker.area?.let { InformationRow(Symbol.Building, "Área", it) }
+                InformationRow(Symbol.Mail, "Correo electrónico", worker.form.email)
+                InformationRow(Symbol.Pin, "Distrito", worker.form.district)
+                InformationRow(Symbol.Home, "Dirección", worker.form.address)
+                Surface(Modifier.fillMaxWidth().clickable(enabled = !state.busy) { card = true },
+                    color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                    Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        AppIcon(Symbol.Identity, color = MaterialTheme.colorScheme.primary)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("Acceso y carné", fontWeight = FontWeight.SemiBold)
+                            Text("Invitación y QR fijo", color = MutedBlue, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        AppIcon(Symbol.Right, Modifier.size(18.dp), MaterialTheme.colorScheme.primary)
+                    }
                 }
+                InformationRow(Symbol.Identity, "Código de trabajador", worker.form.code)
+                InformationRow(Symbol.Check, "Estado", if (worker.active) "Activa" else "Inactiva")
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Permiso de portería", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                     Switch(worker.reader, { granted ->
@@ -351,6 +372,18 @@ private fun PersonalDetails(worker: WorkerRecord) {
 }
 
 @Composable
+private fun InformationRow(symbol: Symbol, label: String, value: String) {
+    if (value.isBlank()) return
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            AppIcon(symbol, color = MaterialTheme.colorScheme.primary)
+            DetailValue(label, value)
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+@Composable
 private fun AddressDetail(label: String, value: String, symbol: Symbol) {
     if (value.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -370,11 +403,13 @@ private fun JobDetails(worker: WorkerRecord) {
 
 @Composable
 private fun WorkerIdentity(worker: WorkerRecord, picture: ByteArray?, photo: () -> Unit) {
-    ContentCard(Modifier.fillMaxWidth()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(13.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.clickable(onClick = photo)) { LaborAvatar(picture, worker.name, 70) }
-            Column(Modifier.weight(1f)) {
-                Text(worker.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+    Surface(Modifier.fillMaxWidth(), color = Color(0xFFF7FAFE), shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Row(Modifier.padding(15.dp).heightIn(min = 82.dp), horizontalArrangement = Arrangement.spacedBy(13.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.clickable(onClick = photo)) { LaborAvatar(picture, worker.name, 76) }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(worker.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge, color = DeepBlue)
                 worker.job?.let { Text(it, color = MutedBlue) }
                 if (worker.form.phone.isNotBlank()) Text("${worker.form.prefix} ${worker.form.phone}", color = MutedBlue)
             }
@@ -395,8 +430,8 @@ private fun workerPhoto(worker: WorkerRecord, model: LaborViewModel): ByteArray?
 internal fun DetailValue(label: String, value: String) {
     if (value.isBlank()) return
     Column {
-        Text(label, color = MutedBlue, style = MaterialTheme.typography.bodySmall)
-        Text(value, fontWeight = FontWeight.SemiBold)
+        Text(label, color = MutedBlue, style = MaterialTheme.typography.bodyMedium)
+        Text(value, fontWeight = FontWeight.SemiBold, color = DeepBlue, style = MaterialTheme.typography.bodyLarge)
     }
 }
 
@@ -410,11 +445,15 @@ internal fun LineField(label: String, value: String, change: (String) -> Unit, m
 @Composable
 internal fun LaborDialog(title: String, close: () -> Unit, actions: @Composable RowScope.() -> Unit,
                          body: @Composable ColumnScope.() -> Unit) {
-    Dialog(onDismissRequest = close) {
-        Surface(shape = RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.surface) {
-            Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val maximumHeight = (LocalConfiguration.current.screenHeightDp - 56).coerceAtLeast(240).dp
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.widthIn(max = 620.dp).fillMaxWidth(.94f), shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.fillMaxWidth().heightIn(max = maximumHeight).padding(17.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold, color = DeepBlue)
                     IconButton(close) { AppIcon(Symbol.Close, description = "Cerrar diálogo") }
                 }
                 Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),

@@ -84,7 +84,7 @@ private fun LaborHeader(account: LaborSession, tab: LaborTab, enabled: Boolean, 
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             LaborBrand()
             Column(Modifier.weight(1f)) {
-                Text("Asistencia QR", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Asistencia QR", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = DeepBlue)
                 Text(account.name, color = MutedBlue, maxLines = 1, style = MaterialTheme.typography.bodySmall)
             }
             if (tab == LaborTab.PANEL || tab == LaborTab.PROFILE) {
@@ -114,6 +114,9 @@ private fun LaborNavigation(account: LaborSession, current: LaborTab, enabled: B
             }
             val label = if (tab == LaborTab.HISTORY && !account.canReport && !account.canScan) "Mis asistencias" else tab.label
             NavigationBarItem(current == tab, { select(tab) }, enabled = enabled,
+                colors = NavigationBarItemDefaults.colors(selectedIconColor = DeepBlue, selectedTextColor = DeepBlue,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    unselectedIconColor = MutedBlue, unselectedTextColor = MutedBlue),
                 icon = { AppIcon(symbol) }, label = { Text(label, maxLines = 1) })
         }
     }

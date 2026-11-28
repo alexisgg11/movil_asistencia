@@ -17,7 +17,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
-enum class Symbol { Qr, Panel, People, Clock, Calendar, Refresh, Left, Right, Plus, Download, Check, Close, Logout, Search, Edit, Entry, Exit, Home, Pin, Settings }
+enum class Symbol { Qr, Panel, People, Clock, Calendar, Refresh, Left, Right, Plus, Download, Check, Close, Logout, Search, Edit, Entry, Exit, Home, Pin, Settings, Identity, Mail, Building }
 
 @Composable
 fun AppIcon(
@@ -37,6 +37,26 @@ fun AppIcon(
             }, color, style = stroke)
 
             when (symbol) {
+                Symbol.Identity -> {
+                    path(3, 5, 21, 5, 21, 19, 3, 19, 3, 5)
+                    drawCircle(color, 2f, Offset(8f, 10f), style = stroke)
+                    path(5, 16, 5, 15, 11, 15, 11, 16)
+                    path(14, 10, 18, 10)
+                    path(14, 14, 18, 14)
+                }
+                Symbol.Mail -> {
+                    path(3, 5, 21, 5, 21, 19, 3, 19, 3, 5)
+                    path(3, 6, 12, 13, 21, 6)
+                }
+                Symbol.Building -> {
+                    path(6, 21, 6, 3, 18, 3, 18, 21)
+                    path(3, 21, 21, 21)
+                    path(10, 7, 10, 8)
+                    path(14, 7, 14, 8)
+                    path(10, 12, 10, 13)
+                    path(14, 12, 14, 13)
+                    path(10, 21, 10, 17, 14, 17, 14, 21)
+                }
                 Symbol.Qr -> {
                     path(2, 8, 2, 2, 8, 2)
                     path(16, 2, 22, 2, 22, 8)
