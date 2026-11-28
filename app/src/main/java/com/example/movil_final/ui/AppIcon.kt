@@ -17,7 +17,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
-enum class Symbol { Qr, Panel, People, Clock, Calendar, Refresh, Left, Right, Plus, Download, Check, Close, Logout, Search, Edit, Entry, Exit, Home, Pin, Settings, Identity, Mail, Building }
+enum class Symbol {
+    Qr, Panel, People, Clock, Calendar, Refresh, Left, Right, Down, Plus, Download, Check, Close,
+    Logout, Search, Edit, Entry, Exit, Home, Pin, Settings, Identity, Mail, Building, Phone, Lock,
+    Backspace, Information, Present, Absent, Camera, Group
+}
 
 @Composable
 fun AppIcon(
@@ -80,6 +84,22 @@ fun AppIcon(
                         cubicTo(4f, 11f, 20f, 11f, 20f, 21f)
                     }, color, style = stroke)
                 }
+                Symbol.Group -> {
+                    drawCircle(color, 3f, Offset(9f, 7f), style = stroke)
+                    drawPath(Path().apply {
+                        moveTo(2f, 21f)
+                        lineTo(2f, 19f)
+                        cubicTo(2f, 16f, 4f, 14f, 7f, 14f)
+                        lineTo(11f, 14f)
+                        cubicTo(14f, 14f, 16f, 16f, 16f, 19f)
+                        lineTo(16f, 21f)
+                        moveTo(16f, 4f)
+                        cubicTo(20f, 5f, 20f, 9f, 16f, 10f)
+                        moveTo(18f, 14f)
+                        cubicTo(21f, 15f, 22f, 17f, 22f, 19f)
+                        lineTo(22f, 21f)
+                    }, color, style = stroke)
+                }
                 Symbol.Clock -> {
                     drawCircle(color, 9f, Offset(12f, 12f), style = stroke)
                     path(12, 6, 12, 12, 16, 14)
@@ -96,6 +116,36 @@ fun AppIcon(
                 }
                 Symbol.Left -> path(15, 5, 8, 12, 15, 19)
                 Symbol.Right -> path(9, 5, 16, 12, 9, 19)
+                Symbol.Down -> path(5, 9, 12, 16, 19, 9)
+                Symbol.Phone -> path(3, 4, 7, 3, 10, 8, 7, 10, 10, 14, 14, 17, 16, 14, 21, 17, 20, 21, 15, 21, 9, 18, 5, 13, 3, 8, 3, 4)
+                Symbol.Lock -> {
+                    path(5, 10, 19, 10, 19, 21, 5, 21, 5, 10)
+                    drawArc(color, 180f, 180f, false, Offset(8f, 3f), Size(8f, 8f), style = stroke)
+                    path(12, 14, 12, 17)
+                }
+                Symbol.Backspace -> {
+                    path(2, 12, 8, 5, 21, 5, 21, 19, 8, 19, 2, 12)
+                    path(11, 9, 17, 15)
+                    path(17, 9, 11, 15)
+                }
+                Symbol.Information -> {
+                    drawCircle(color, 9f, Offset(12f, 12f), style = stroke)
+                    drawCircle(color, 1f, Offset(12f, 8f))
+                    path(12, 11, 12, 16)
+                }
+                Symbol.Present -> {
+                    drawCircle(color, 9f, Offset(12f, 12f), style = stroke)
+                    path(7, 12, 10, 15, 16, 9)
+                }
+                Symbol.Absent -> {
+                    drawCircle(color, 9f, Offset(12f, 12f), style = stroke)
+                    path(9, 9, 15, 15)
+                    path(15, 9, 9, 15)
+                }
+                Symbol.Camera -> {
+                    path(3, 7, 7, 7, 9, 4, 15, 4, 17, 7, 21, 7, 21, 20, 3, 20, 3, 7)
+                    drawCircle(color, 4f, Offset(12f, 13f), style = stroke)
+                }
                 Symbol.Plus -> {
                     path(12, 4, 12, 20)
                     path(4, 12, 20, 12)

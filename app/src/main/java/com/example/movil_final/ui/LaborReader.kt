@@ -69,59 +69,73 @@ internal fun LaborReader(state: LaborState, model: LaborViewModel) {
     val scanning = !state.busy && state.pending == null && state.mark == null && waiting == null
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 15.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Marcar asistencia", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center, color = DeepBlue)
-        Text(clock.punchTime(), fontSize = 46.sp, lineHeight = 51.sp, fontWeight = FontWeight.Bold, color = DeepBlue)
-        Text(dateFormat.format(clock).replaceFirstChar { it.titlecase(Locale.forLanguageTag("es-PE")) },
-            style = MaterialTheme.typography.titleMedium, color = MutedBlue, textAlign = TextAlign.Center)
+        Column(Modifier.padding(top = 3.dp, bottom = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Marcar asistencia", fontSize = 26.sp, lineHeight = 34.sp, fontWeight = FontWeight(650),
+                textAlign = TextAlign.Center, color = DeepBlue)
+            Text(clock.punchTime(), color = DeepBlue, style = MaterialTheme.typography.headlineLarge.copy(
+                fontSize = 52.sp, lineHeight = 63.sp, fontWeight = FontWeight(680),
+                letterSpacing = (-1.8).sp, fontFeatureSettings = "tnum"
+            ))
+            Text(dateFormat.format(clock).lowercase(Locale.forLanguageTag("es-PE")).replaceFirstChar { it.titlecase() },
+                fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight(550),
+                color = MutedBlue, textAlign = TextAlign.Center)
+        }
         QrScanner(scanning, ::scan)
         if (scanning) WaitingForQr()
     }
     state.pending?.let { pending ->
-        AlertDialog(onDismissRequest = { if (!state.busy) model.dismissMark() },
-            title = { Text("Verificar carné") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        LaborAvatar(state.photo, pending.name, 85)
-                        Column {
-                            Text(pending.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            pending.job?.let { Text(it, color = MutedBlue) }
-                            pending.area?.let { Text(it, color = MutedBlue) }
-                        }
-                    }
-                    Text("Comprueba que la foto coincida con la persona que presenta el carné.")
-                }
-            },
-            confirmButton = {
-                Button(onClick = { model.confirm(position::current) }, enabled = !state.busy && state.photo != null) {
-                    Text(if (pending.type == PunchType.ENTRADA) "Confirmar entrada" else "Confirmar salida")
-                }
-            },
-            dismissButton = { TextButton(model::dismissMark, enabled = !state.busy) { Text("Cancelar") } })
+        val close = { if (!state.busy) model.dismissMark() }
+        LaborDialog("Verificar carné", close, busy = state.busy, message = state.message, actions = {
+            SecondaryAction("Cancelar", close, enabled = !state.busy)
+            PrimaryAction(if (pending.type == PunchType.ENTRADA) "Confirmar entrada" else "Confirmar salida",
+                { model.confirm(position::current) }, enabled = !state.busy && state.photo != null)
+        }) {
+            MarkIdentity(state.photo, pending.name, pending.job, pending.area)
+            Text("Comprueba que la foto coincida con la persona que presenta el carné.", color = MutedBlue)
+        }
     }
     state.mark?.let { mark ->
         val entry = mark.type == PunchType.ENTRADA
+        val identity = state.confirmedPerson
+        LaunchedEffect(mark) {
+            delay(10_000)
+            model.dismissMark()
+        }
         LaborDialog(if (entry) "Entrada registrada" else "Salida registrada", model::dismissMark,
-            actions = { Button(model::dismissMark, shape = RoundedCornerShape(9.dp)) { Text("Listo") } }) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(mark.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                    HorizontalDivider()
+            actions = { PrimaryAction("Listo", model::dismissMark) }) {
+            MarkIdentity(state.photo, mark.name, mark.job ?: identity?.job, mark.area ?: identity?.area, size = 48)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f)) {
                     Text(if (entry) "Hora de entrada" else "Hora de salida", color = MutedBlue)
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(mark.timestamp.punchTime(), fontSize = 34.sp, fontWeight = FontWeight.Bold, color = DeepBlue)
-                        if (entry && mark.lateMinutes > 0) {
-                            Surface(color = Color(0xFFFFF0D0), shape = RoundedCornerShape(12.dp)) {
-                                Text("Tardanza", Modifier.padding(horizontal = 11.dp, vertical = 5.dp), color = Color(0xFF785017))
-                            }
-                        }
-                    }
-                    HorizontalDivider()
-                    DetailValue("Origen de la marcación", if (mark.source == "CARNE") "Carné QR" else "Celular")
-                    mark.stationIp?.let { DetailValue("IP del lector", it) }
-                    mark.workerIp?.let { DetailValue("IP del celular", it) }
+                    Text(mark.timestamp.punchTime(), color = DeepBlue, style = MaterialTheme.typography.headlineLarge.copy(
+                        fontSize = 33.sp, lineHeight = 40.sp, letterSpacing = (-.5).sp, fontFeatureSettings = "tnum"
+                    ))
                 }
+                if (entry && mark.lateMinutes > 0) {
+                    Surface(color = Color(0xFFFFF1D4), shape = RoundedCornerShape(24.dp)) {
+                        Text("Tardanza", Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                            color = Color(0xFF8D5707), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            InformationRow(Symbol.Identity, "Origen de la marcación", if (mark.source == "CARNE") "Carné QR" else "Celular")
+            mark.stationIp?.let { InformationRow(Symbol.Qr, "IP del lector", it) }
+            mark.workerIp?.let { InformationRow(Symbol.Phone, "IP del celular", it) }
+        }
+    }
+}
+
+@Composable
+private fun MarkIdentity(photo: ByteArray?, name: String, job: String?, area: String?, size: Int = 72) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+        LaborAvatar(photo, name, size)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(name, color = DeepBlue, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            job?.let { Text(it, color = MutedBlue, style = MaterialTheme.typography.bodySmall) }
+            area?.let { Text(it, color = MutedBlue, style = MaterialTheme.typography.bodySmall) }
         }
     }
 }
@@ -131,7 +145,8 @@ private fun WaitingForQr() {
     val animation = rememberInfiniteTransition(label = "espera")
     Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.semantics { contentDescription = "Esperando un código" }) {
-        Text("Esperando un código", color = MutedBlue, modifier = Modifier.padding(end = 3.dp))
+        Text("Esperando un código", color = MutedBlue, style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(end = 3.dp))
         repeat(3) { index ->
             val shift by animation.animateFloat(0f, -5f,
                 infiniteRepeatable(tween(350, delayMillis = 55 * index), RepeatMode.Reverse), label = "punto-$index")
@@ -141,16 +156,22 @@ private fun WaitingForQr() {
 }
 
 @Composable
-internal fun LaborAvatar(photo: ByteArray?, name: String, size: Int = 56) {
+internal fun LaborAvatar(
+    photo: ByteArray?,
+    name: String,
+    size: Int = 56,
+    background: Color = Color(0xFFE7F0FB),
+    foreground: Color = Color(0xFF235785)
+) {
     val bitmap = remember(photo) { photo?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
-    val shape = RoundedCornerShape(10.dp)
-    Box(Modifier.size(size.dp).clip(shape).background(MaterialTheme.colorScheme.primaryContainer),
+    val shape = RoundedCornerShape(8.dp)
+    Box(Modifier.size(size.dp).clip(shape).background(background),
         contentAlignment = Alignment.Center) {
         if (bitmap != null) {
             Image(bitmap, "Foto de $name", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         } else {
             Text(name.split(' ').filter(String::isNotBlank).take(2).joinToString("") { it.take(1).uppercase() },
-                color = DeepBlue, fontWeight = FontWeight.Bold)
+                color = foreground, fontWeight = FontWeight(650))
         }
     }
 }

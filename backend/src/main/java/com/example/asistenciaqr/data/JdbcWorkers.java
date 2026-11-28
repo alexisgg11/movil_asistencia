@@ -2,6 +2,7 @@ package com.example.asistenciaqr.data;
 
 import com.example.asistenciaqr.domain.LaborModels.CatalogItem;
 import com.example.asistenciaqr.domain.LaborModels.Draft;
+import com.example.asistenciaqr.domain.LaborModels.District;
 import com.example.asistenciaqr.domain.LaborModels.Worker;
 import com.example.asistenciaqr.domain.LaborModels.WorkerPage;
 import com.example.asistenciaqr.domain.LaborModels.PhonePrefix;
@@ -51,11 +52,10 @@ public class JdbcWorkers {
     public WorkerPage page(String filter, int page, int size) {
         String where = """
                  WHERE strpos(lower(c.nombre), lower(?)) > 0 OR strpos(t.dni, ?) > 0
-                    OR strpos(lower(t.codigo), lower(?)) > 0
                 """;
-        long total = jdbc.queryForObject("SELECT count(*) " + WORKERS + where, Long.class, filter, filter, filter);
+        long total = jdbc.queryForObject("SELECT count(*) " + WORKERS + where, Long.class, filter, filter);
         List<Worker> rows = jdbc.query(SELECT + where + " ORDER BY c.activa DESC, lower(c.nombre), t.dni LIMIT ? OFFSET ?",
-                JdbcWorkers::worker, filter, filter, filter, size, (long) (page - 1) * size);
+                JdbcWorkers::worker, filter, filter, size, (long) (page - 1) * size);
         return new WorkerPage(rows, total, page, size);
     }
 
@@ -74,10 +74,11 @@ public class JdbcWorkers {
     public void update(Draft draft) {
         jdbc.update("UPDATE asistencia_qr.cuenta SET nombre=? WHERE dni=?", draft.fullName(), draft.dni());
         jdbc.update("""
-                UPDATE asistencia_qr.trabajador SET nombres=?, apellidos=?, codigo=COALESCE(?,codigo),
-                  correo=?, area_id=?, cargo_id=?, prefijo=?, telefono=?, distrito=?, direccion=? WHERE dni=?
-                """, draft.nombres(), draft.apellidos(), draft.codigo(), draft.correo(), draft.areaId(), draft.cargoId(),
-                draft.prefijo(), draft.telefono(), draft.distrito(), draft.direccion(), draft.dni());
+                UPDATE asistencia_qr.trabajador SET nombres=?, apellidos=?,
+                  correo=?, area_id=?, cargo_id=?, prefijo=?, telefono=?, distrito=?, direccion=?, distrito_id=?
+                WHERE dni=?
+                """, draft.nombres(), draft.apellidos(), draft.correo(), draft.areaId(), draft.cargoId(),
+                draft.prefijo(), draft.telefono(), draft.distrito(), draft.direccion(), draft.distritoId(), draft.dni());
     }
 
     public void setActive(String dni, boolean active) {
@@ -107,6 +108,30 @@ public class JdbcWorkers {
     public List<PhonePrefix> phonePrefixes() {
         return jdbc.query("SELECT prefijo,pais FROM asistencia_qr.prefijo_telefonico ORDER BY orden,pais",
                 (row, index) -> new PhonePrefix(row.getString(1), row.getString(2)));
+    }
+
+    public boolean hasPhonePrefix(String prefix) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM asistencia_qr.prefijo_telefonico WHERE prefijo=?)",
+                Boolean.class, prefix));
+    }
+
+    public Optional<String> districtName(String id) {
+        return jdbc.queryForList("SELECT nombre FROM asistencia_qr.ubigeo_distrito WHERE id=?",
+                String.class, id).stream().findFirst();
+    }
+
+    public List<District> districts(String search) {
+        return jdbc.query("""
+                SELECT d.id, d.nombre, p.nombre, r.nombre
+                FROM asistencia_qr.ubigeo_distrito d
+                JOIN asistencia_qr.ubigeo_provincia p ON p.id=d.provincia_id
+                JOIN asistencia_qr.ubigeo_region r ON r.id=p.region_id
+                WHERE strpos(translate(lower(concat_ws(' ',d.nombre,p.nombre,r.nombre)),
+                            'áéíóúüñ','aeiouun'), translate(lower(?),'áéíóúüñ','aeiouun')) > 0
+                ORDER BY d.nombre, p.nombre, d.id LIMIT 40
+                """, (row, index) -> new District(row.getString(1), row.getString(2), row.getString(3), row.getString(4)),
+                search);
     }
 
     public List<CatalogItem> jobs(long area) {
@@ -161,6 +186,7 @@ public class JdbcWorkers {
                 row.getObject("cargo_id", Long.class), row.getString("area"), row.getString("cargo"),
                 row.getString("prefijo"), row.getString("telefono"), row.getString("distrito"), row.getString("direccion"),
                 row.getBoolean("activa"), row.getBoolean("pin_activado"), row.getObject("foto_id", UUID.class),
-                row.getObject("foto_oficial_id", UUID.class), row.getBoolean("carne_vigente"), row.getBoolean("lector"));
+                row.getObject("foto_oficial_id", UUID.class), row.getBoolean("carne_vigente"), row.getBoolean("lector"),
+                row.getString("distrito_id"));
     }
 }

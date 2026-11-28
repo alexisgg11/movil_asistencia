@@ -8,6 +8,7 @@ import com.example.asistenciaqr.data.LaborExports;
 import com.example.asistenciaqr.data.CitizenLookup;
 import com.example.asistenciaqr.domain.LaborModels.*;
 import com.example.asistenciaqr.domain.RuleViolation;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -22,6 +23,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.CacheControl;
@@ -120,6 +122,13 @@ public class LaborController {
         return people.worker(access.require(authorization, PERSONAL).dni());
     }
 
+    @GetMapping("/perfil/sede")
+    public Map<String, String> profileSite(@RequestHeader(value=AUTH, required=false) String authorization) {
+        access.require(authorization, PERSONAL);
+        Policy policy = attendance.policy();
+        return Map.of("nombre", policy == null ? "" : policy.sede());
+    }
+
     @PostMapping("/perfil/foto")
     public Worker ownPhoto(@RequestHeader(value=AUTH, required=false) String authorization,
                            @RequestPart MultipartFile imagen) throws IOException {
@@ -158,6 +167,13 @@ public class LaborController {
     public List<PhonePrefix> phonePrefixes(@RequestHeader(value=AUTH, required=false) String authorization) {
         access.require(authorization, PEOPLE);
         return people.phonePrefixes();
+    }
+
+    @GetMapping("/distritos")
+    public List<District> districts(@RequestHeader(value=AUTH, required=false) String authorization,
+                                    @RequestParam(defaultValue="") @Size(max=120) String buscar) {
+        access.require(authorization, PEOPLE);
+        return people.districts(buscar.strip());
     }
 
     @PostMapping("/areas")
@@ -337,16 +353,17 @@ public class LaborController {
     public record Toggle(boolean activo) {}
     public record Name(@NotBlank @Size(max=100) String nombre) {}
 
+    @JsonIgnoreProperties("codigo")
     public record WorkerInput(
             @NotBlank @Pattern(regexp=DNI) String dni,
             @NotBlank @Size(max=70) String nombres, @NotBlank @Size(max=70) String apellidos,
-            @Pattern(regexp="[A-Za-z0-9_-]{1,40}") String codigo,
             @Email @Size(max=254) String correo, Long areaId, Long cargoId,
             @Pattern(regexp="[+][0-9]{1,5}") String prefijo, @Pattern(regexp="[0-9]{5,16}") String telefono,
-            @Size(max=120) String distrito, @Size(max=200) String direccion) {
+            @Size(max=120) String distrito, @Size(max=200) String direccion,
+            @Pattern(regexp="[0-9]{6}") String distritoId) {
         Draft draft() {
-            return new Draft(dni, nombres.strip(), apellidos.strip(), codigo, blank(correo), areaId, cargoId,
-                    prefijo, telefono, blank(distrito), blank(direccion));
+            return new Draft(dni, nombres.strip(), apellidos.strip(), blank(correo), areaId, cargoId,
+                    prefijo, telefono, blank(distrito), blank(direccion), distritoId);
         }
         private static String blank(String value) { return value == null || value.isBlank() ? null : value.strip(); }
     }

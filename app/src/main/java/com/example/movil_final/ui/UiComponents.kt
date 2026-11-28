@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -25,20 +26,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.movil_final.domain.LimaZone
+import com.example.movil_final.ui.theme.Muted
+import com.example.movil_final.ui.theme.Navy
 import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-val DeepBlue = Color(0xFF102F50)
-val MutedBlue = Color(0xFF506880)
-val SuccessGreen = Color(0xFF15664F)
+val DeepBlue = Navy
+val MutedBlue = Muted
+val SuccessGreen = Color(0xFF16764D)
+internal val PagePadding = PaddingValues(horizontal = 18.dp, vertical = 17.dp)
 private val spanish = Locale.forLanguageTag("es-PE")
 private val dateFormat = DateTimeFormatter.ofPattern("d 'de' MMMM 'de' yyyy", spanish)
 private val timeFormat = DateTimeFormatter.ofPattern("HH:mm", spanish).withZone(LimaZone)
@@ -49,27 +52,32 @@ fun Instant.displayTime(): String = timeFormat.format(this)
 @Composable
 fun PrimaryAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
                   enabled: Boolean = true, icon: Symbol? = null) {
-    Button(onClick, modifier.heightIn(min = 50.dp), enabled, shape = RoundedCornerShape(9.dp),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+    Button(onClick, modifier.heightIn(min = 44.dp), enabled, shape = RoundedCornerShape(8.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
         icon?.let {
-            AppIcon(it)
-            Spacer(Modifier.width(9.dp))
+            AppIcon(it, Modifier.size(17.dp))
+            Spacer(Modifier.width(7.dp))
         }
-        Text(text, fontWeight = FontWeight.SemiBold)
+        Text(text)
     }
 }
 
 @Composable
 fun SecondaryAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
                     enabled: Boolean = true, icon: Symbol? = null) {
-    OutlinedButton(onClick, modifier.heightIn(min = 48.dp), enabled, shape = RoundedCornerShape(9.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+    OutlinedButton(onClick, modifier.heightIn(min = 44.dp), enabled, shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, if (icon != null && enabled) Color(0xFFC6D8EB) else MaterialTheme.colorScheme.outlineVariant),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = Color.White,
+            contentColor = if (icon != null) MaterialTheme.colorScheme.secondary else DeepBlue,
+            disabledContentColor = MutedBlue.copy(alpha = .6f)
+        ),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
         icon?.let {
-            AppIcon(it, Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
+            AppIcon(it, Modifier.size(17.dp))
+            Spacer(Modifier.width(7.dp))
         }
-        Text(text, fontWeight = FontWeight.Medium)
+        Text(text)
     }
 }
 
@@ -86,10 +94,14 @@ fun SectionHeading(text: String, refresh: (() -> Unit)? = null, enabled: Boolean
 }
 
 @Composable
-fun ContentCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = Color.White,
+fun ContentCard(
+    modifier: Modifier = Modifier,
+    padding: PaddingValues = PaddingValues(14.dp),
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp), color = Color.White,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+        Column(Modifier.padding(padding), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
 }
 

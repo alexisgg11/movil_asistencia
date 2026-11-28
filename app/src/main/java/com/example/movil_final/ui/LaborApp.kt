@@ -10,21 +10,32 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.movil_final.domain.LaborSession
+import com.example.movil_final.ui.theme.NavigationSelection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -66,7 +77,7 @@ fun LaborApp(model: LaborViewModel) {
                     state.tab == LaborTab.HISTORY -> LaborHistoryScreen(state, model, save, own = !account.canReport)
                     state.tab == LaborTab.PANEL -> LaborHistoryScreen(state, model, save, own = false, dashboard = true)
                     state.tab == LaborTab.PROFILE -> LaborProfileScreen(state, model, save)
-                    else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+                    else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(PagePadding),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SectionHeading("Mi QR")
                         PersonalQrCard(state.qr, state.qrError)
@@ -80,16 +91,27 @@ fun LaborApp(model: LaborViewModel) {
 @Composable
 private fun LaborHeader(account: LaborSession, tab: LaborTab, enabled: Boolean, logout: () -> Unit) {
     Surface(color = Color.White) {
-        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            LaborBrand()
-            Column(Modifier.weight(1f)) {
-                Text("Asistencia QR", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = DeepBlue)
-                Text(account.name, color = MutedBlue, maxLines = 1, style = MaterialTheme.typography.bodySmall)
+        Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 18.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                LaborBrand()
+                Column(Modifier.weight(1f)) {
+                    Text("Asistencia QR", style = MaterialTheme.typography.titleSmall, color = DeepBlue)
+                    val subtitle = when {
+                        tab == LaborTab.SCANNER -> "Puesto de asistencia"
+                        account.canManage -> "Administración"
+                        else -> account.name
+                    }
+                    Text(subtitle, color = MutedBlue, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelMedium)
+                }
+                if (tab == LaborTab.PANEL || tab == LaborTab.PROFILE) {
+                    IconButton(logout, enabled = enabled) {
+                        AppIcon(Symbol.Logout, Modifier.size(19.dp), MaterialTheme.colorScheme.secondary, "Cerrar sesión")
+                    }
+                }
             }
-            if (tab == LaborTab.PANEL || tab == LaborTab.PROFILE) {
-                IconButton(logout, enabled = enabled) { AppIcon(Symbol.Logout, description = "Cerrar sesión") }
-            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
     }
 }
@@ -104,20 +126,40 @@ private fun LaborNavigation(account: LaborSession, current: LaborTab, enabled: B
         if (account.canManage) add(LaborTab.PEOPLE)
         if (account.personal || !account.canReport) add(LaborTab.PROFILE)
     }
-    NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) {
-        tabs.forEach { tab ->
-            val symbol = when (tab) {
-                LaborTab.SCANNER, LaborTab.QR -> Symbol.Qr
-                LaborTab.HISTORY -> Symbol.Clock
-                LaborTab.PANEL -> Symbol.Panel
-                LaborTab.PEOPLE, LaborTab.PROFILE -> Symbol.People
+    Surface(color = Color.White) {
+        Column(Modifier.fillMaxWidth()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(Modifier.fillMaxWidth().navigationBarsPadding().selectableGroup()) {
+                for (tab in tabs) {
+                    val symbol = when (tab) {
+                        LaborTab.SCANNER, LaborTab.QR -> Symbol.Qr
+                        LaborTab.HISTORY -> Symbol.Clock
+                        LaborTab.PANEL -> Symbol.Panel
+                        LaborTab.PEOPLE, LaborTab.PROFILE -> Symbol.Group
+                    }
+                    val selected = tab == current
+                    val color = if (selected) MaterialTheme.colorScheme.primary else MutedBlue
+                    Column(
+                        Modifier.weight(1f).heightIn(min = 66.dp)
+                            .selectable(selected, enabled = enabled, role = Role.Tab) { select(tab) }
+                            .padding(horizontal = 4.dp, vertical = 7.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
+                    ) {
+                        Box(
+                            Modifier.size(width = 55.dp, height = 27.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (selected) NavigationSelection else Color.Transparent),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AppIcon(symbol, Modifier.size(19.dp), color)
+                        }
+                        Text(tab.label, color = color, style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight(620) else FontWeight.Normal,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                    }
+                }
             }
-            val label = if (tab == LaborTab.HISTORY && !account.canReport && !account.canScan) "Mis asistencias" else tab.label
-            NavigationBarItem(current == tab, { select(tab) }, enabled = enabled,
-                colors = NavigationBarItemDefaults.colors(selectedIconColor = DeepBlue, selectedTextColor = DeepBlue,
-                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                    unselectedIconColor = MutedBlue, unselectedTextColor = MutedBlue),
-                icon = { AppIcon(symbol) }, label = { Text(label, maxLines = 1) })
         }
     }
 }
@@ -130,23 +172,27 @@ private fun LaborLogin(state: LaborState, submit: (String, String) -> Unit) {
     var password by remember { mutableStateOf("") }
     val owner = remembered?.dni ?: dni
     Column(
-        Modifier.fillMaxSize().statusBarsPadding().imePadding().verticalScroll(rememberScrollState())
-            .padding(horizontal = 22.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        Modifier.fillMaxSize().background(
+            Brush.verticalGradient(0f to Color(0xFFF4F7FB), .45f to Color.White)
+        ).systemBarsPadding().imePadding().verticalScroll(rememberScrollState())
+            .padding(start = 24.dp, end = 24.dp, top = if (remembered != null) 19.dp else 24.dp, bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(if (remembered != null) 9.dp else 12.dp)
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             LaborBrand()
-            Text("Asistencia QR", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Asistencia QR", style = MaterialTheme.typography.titleSmall, color = DeepBlue)
         }
         if (remembered == null) {
-            Text("Inicia sesión", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = DeepBlue)
-            DniField(dni, { dni = it }, !state.busy)
+            Text("Inicia sesión", style = MaterialTheme.typography.headlineMedium, color = DeepBlue)
+            LaborField("DNI", dni, { dni = it.filter { digit -> digit in '0'..'9' }.take(8) },
+                enabled = !state.busy, keyboard = KeyboardType.Number)
         } else {
             PersonalQrCard(state.qr, state.qrError)
         }
         state.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (legacy && remembered == null) {
-            PasswordField(password, { password = it }, !state.busy)
+            LaborField("Contraseña", password, { password = it.take(128) }, enabled = !state.busy,
+                keyboard = KeyboardType.Password, transformation = PasswordVisualTransformation())
             PrimaryAction("Ingresar al puesto", { submit(owner, password) }, Modifier.fillMaxWidth(),
                 enabled = owner.length == 8 && password.isNotBlank() && !state.busy)
         } else {
@@ -169,38 +215,48 @@ private fun PinBoard(attempt: Int, enabled: Boolean, submit: (String) -> Unit) {
         pin += value.toString()
         if (pin.length == 6) submit(pin)
     }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Clave de 6 dígitos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text(List(6) { if (it < pin.length) "●" else "○" }.joinToString("  "),
-            color = DeepBlue, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 5.dp))
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("Clave de 6 dígitos", style = MaterialTheme.typography.titleSmall, color = DeepBlue)
+        Row(Modifier.padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+            repeat(6) { index ->
+                Surface(Modifier.size(13.dp), shape = RoundedCornerShape(100),
+                    color = if (index < pin.length) DeepBlue else Color.White,
+                    border = BorderStroke(1.5.dp, if (index < pin.length) DeepBlue else Color(0xFF84A1BE))) {}
+            }
+        }
         numbers.take(9).chunked(3).forEach { group ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 group.forEach { number ->
-                    OutlinedButton({ press(number) }, Modifier.weight(1f).heightIn(min = 45.dp).testTag("clave-$number"),
-                        enabled = enabled, shape = RoundedCornerShape(9.dp), contentPadding = PaddingValues(0.dp)) {
-                        Text(number.toString(), style = MaterialTheme.typography.titleLarge)
-                    }
+                    PinKey(number, Modifier.weight(1f), enabled) { press(number) }
                 }
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Spacer(Modifier.weight(1f))
-            OutlinedButton({ press(numbers.last()) }, Modifier.weight(1f).heightIn(min = 45.dp)
-                .testTag("clave-${numbers.last()}"), enabled = enabled, shape = RoundedCornerShape(9.dp),
-                contentPadding = PaddingValues(0.dp)) {
-                Text(numbers.last().toString(), style = MaterialTheme.typography.titleLarge)
-            }
+            PinKey(numbers.last(), Modifier.weight(1f), enabled) { press(numbers.last()) }
             TextButton({ pin = pin.dropLast(1) }, Modifier.weight(1f).heightIn(min = 45.dp), enabled = enabled) {
-                Text("Borrar")
+                AppIcon(Symbol.Backspace, description = "Borrar")
             }
         }
     }
 }
 
 @Composable
+private fun PinKey(number: Int, modifier: Modifier, enabled: Boolean, press: () -> Unit) {
+    OutlinedButton(press, modifier.heightIn(min = 45.dp).testTag("clave-$number"), enabled = enabled,
+        shape = RoundedCornerShape(9.dp), contentPadding = PaddingValues(0.dp),
+        border = BorderStroke(1.dp, Color(0xFFD8E4F0)),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFFF5F8FD),
+            contentColor = DeepBlue, disabledContainerColor = Color(0xFFF5F8FD), disabledContentColor = MutedBlue)) {
+        Text(number.toString(), fontSize = 21.sp, fontWeight = FontWeight(630))
+    }
+}
+
+@Composable
 private fun LaborBrand() {
-    Surface(Modifier.size(39.dp), color = DeepBlue, contentColor = Color.White, shape = RoundedCornerShape(9.dp)) {
-        Box(contentAlignment = Alignment.Center) { AppIcon(Symbol.Qr, Modifier.size(23.dp)) }
+    Surface(Modifier.size(36.dp), color = DeepBlue, contentColor = Color.White, shape = RoundedCornerShape(9.dp)) {
+        Box(contentAlignment = Alignment.Center) { AppIcon(Symbol.Qr, Modifier.size(22.dp)) }
     }
 }
 
@@ -214,19 +270,25 @@ internal fun PersonalQrCard(qr: DisplayQr?, error: String?) {
         }
     }
     val code = qr?.takeIf { now < it.deadline }
-    Surface(color = DeepBlue, contentColor = Color.White, shape = RoundedCornerShape(16.dp)) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(7.dp)) {
+    Surface(color = DeepBlue, contentColor = Color.White, shape = RoundedCornerShape(17.dp)) {
+        Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 11.dp, bottom = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (code == null) {
                 Text(error ?: "Preparando tu código…", Modifier.padding(vertical = 16.dp), textAlign = TextAlign.Center)
             } else {
                 val artwork = remember(code.content) { qrImage(code.content) }
-                Box(Modifier.size(190.dp).background(Color.White, shape = RoundedCornerShape(11.dp)).padding(6.dp)) {
+                Box(Modifier.size(197.dp).background(Color.White, shape = RoundedCornerShape(11.dp)).padding(2.dp)) {
                     Image(artwork, "Código QR personal", Modifier.fillMaxSize())
                 }
                 val seconds = ((code.deadline - now + 999) / 1000).coerceAtLeast(1)
-                Text("Se renueva en $seconds s", fontWeight = FontWeight.SemiBold)
-                Text("Muestra el código en el lector del puesto.", style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AppIcon(Symbol.Clock, Modifier.size(15.dp), color = Color(0xFF91CCF6))
+                    Text("Se renueva en $seconds s", fontWeight = FontWeight.SemiBold)
+                }
+                LinearProgressIndicator(progress = { seconds / 30f }, Modifier.width(139.dp).height(4.dp),
+                    color = Color(0xFF92CFF8), trackColor = Color(0xFF355776), gapSize = 0.dp, drawStopIndicator = {})
+                Text("Muestra este código al lector del puesto.", color = Color(0xFFE3EEFB),
+                    style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
             }
         }
     }

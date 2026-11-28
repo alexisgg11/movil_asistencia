@@ -26,8 +26,11 @@ import static com.example.asistenciaqr.data.JdbcTime.utc;
 @Repository
 public class JdbcLaborLedger {
     private static final String MARK = """
-            SELECT m.*,c.nombre FROM asistencia_qr.asistencia_laboral m
+            SELECT m.*,c.nombre,g.nombre AS cargo,a.nombre AS area FROM asistencia_qr.asistencia_laboral m
             JOIN asistencia_qr.cuenta c USING(dni)
+            JOIN asistencia_qr.trabajador t USING(dni)
+            LEFT JOIN asistencia_qr.cargo g ON g.id=t.cargo_id
+            LEFT JOIN asistencia_qr.area a ON a.id=t.area_id
             """;
     private final JdbcTemplate jdbc;
 
@@ -164,7 +167,7 @@ public class JdbcLaborLedger {
         return new Mark(row.getLong("id"), row.getString("dni"), row.getString("nombre"),
                 row.getObject("fecha", LocalDate.class), MarkType.valueOf(row.getString("tipo")),
                 instant(row, "registrada_en"), row.getInt("minutos_tarde"), Source.valueOf(row.getString("origen")),
-                row.getString("ip_puesto"), row.getString("ip_trabajador"));
+                row.getString("ip_puesto"), row.getString("ip_trabajador"), row.getString("cargo"), row.getString("area"));
     }
 
     private static DayHistory dayHistory(ResultSet row, int at) throws SQLException {
@@ -182,7 +185,8 @@ public class JdbcLaborLedger {
         if (row.wasNull()) return null;
         return new Mark(id, row.getString("dni"), row.getString("nombre"), date, type,
                 instant(row, prefix + "hora"), row.getInt(prefix + "tarde"), Source.valueOf(row.getString(prefix + "origen")),
-                row.getString(prefix + "ip_puesto"), row.getString(prefix + "ip_trabajador"));
+                row.getString(prefix + "ip_puesto"), row.getString(prefix + "ip_trabajador"),
+                row.getString("cargo"), row.getString("area"));
     }
 
     public record DayHistory(LocalDate fecha, String dni, String nombre, String area, String cargo, Shift shift,

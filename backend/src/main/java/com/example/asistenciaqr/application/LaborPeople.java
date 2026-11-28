@@ -7,6 +7,7 @@ import com.example.asistenciaqr.data.WorkerCardPdf;
 import com.example.asistenciaqr.domain.LaborModels.Card;
 import com.example.asistenciaqr.domain.LaborModels.CatalogItem;
 import com.example.asistenciaqr.domain.LaborModels.Draft;
+import com.example.asistenciaqr.domain.LaborModels.District;
 import com.example.asistenciaqr.domain.LaborModels.Worker;
 import com.example.asistenciaqr.domain.LaborModels.WorkerPage;
 import com.example.asistenciaqr.domain.LaborModels.PhonePrefix;
@@ -15,6 +16,7 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +25,7 @@ import static com.example.asistenciaqr.domain.RuleViolation.Kind.*;
 
 @Service
 public class LaborPeople {
+    private static final Pattern NAME = Pattern.compile("\\p{L}[\\p{L}\\p{M} .'’\\-]*");
     private final JdbcWorkers workers;
     private final JdbcCredentials credentials;
     private final LaborAccess access;
@@ -51,26 +54,64 @@ public class LaborPeople {
 
     @Transactional
     public Worker save(Draft draft, boolean newWorker) {
+        Worker previous = null;
+        if (!newWorker) {
+            workers.lock(draft.dni());
+            previous = worker(draft.dni());
+        }
+        validateContact(draft, previous);
         if (draft.fullName().length() > 120) throw invalid("El nombre completo supera 120 caracteres.");
         if (draft.cargoId() != null && (draft.areaId() == null ||
                 workers.jobs(draft.areaId()).stream().noneMatch(job -> job.id() == draft.cargoId()))) {
             throw invalid("El cargo debe pertenecer al área seleccionada.");
         }
+        Draft resolved = resolveDistrict(draft, previous);
         try {
             if (newWorker) {
-                workers.create(draft);
+                workers.create(resolved);
             } else {
-                workers.lock(draft.dni());
-                Worker old = worker(draft.dni());
-                workers.update(draft);
-                if (!Objects.equals(old.correo(), draft.correo())) {
+                workers.update(resolved);
+                if (!Objects.equals(previous.correo(), draft.correo())) {
                     credentials.revokeInvitations(draft.dni(), clock.instant());
                 }
             }
         } catch (DataIntegrityViolationException ex) {
-            throw new RuleViolation(CONFLICT, "FICHA_DUPLICADA", "Revisa si el DNI o el código ya está registrado.");
+            throw new RuleViolation(CONFLICT, "FICHA_DUPLICADA", "Revisa si el DNI ya está registrado.");
         }
         return worker(draft.dni());
+    }
+
+    private void validateContact(Draft draft, Worker previous) {
+        if (previous == null || !Objects.equals(previous.nombres(), draft.nombres()) ||
+                !Objects.equals(previous.apellidos(), draft.apellidos())) {
+            if (!NAME.matcher(draft.nombres()).matches() || !NAME.matcher(draft.apellidos()).matches()) {
+                throw invalid("Escribe nombres y apellidos sin números ni símbolos.");
+            }
+        }
+        if (previous != null && Objects.equals(previous.telefono(), draft.telefono()) &&
+                Objects.equals(previous.prefijo(), draft.prefijo())) return;
+        String phone = draft.telefono();
+        if (phone == null) return;
+        String prefix = draft.prefijo();
+        if (prefix == null || !workers.hasPhonePrefix(prefix)) throw invalid("Selecciona el código de país del teléfono.");
+        if ("+51".equals(prefix) && !phone.matches("(?:9[0-9]{8}|[1-8][0-9]{7})")) {
+            throw invalid("En Perú usa 9 dígitos para un móvil o 8 para un fijo con código de área.");
+        }
+        if (!phone.matches("[0-9]{5,14}") || prefix.length() - 1 + phone.length() > 15) {
+            throw invalid("Revisa la longitud del teléfono y su código de país.");
+        }
+    }
+
+    private Draft resolveDistrict(Draft draft, Worker previous) {
+        if (draft.distritoId() != null) {
+            String name = workers.districtName(draft.distritoId())
+                    .orElseThrow(() -> invalid("Selecciona un distrito del catálogo."));
+            return draft.withDistrict(draft.distritoId(), name);
+        }
+        if (previous != null && Objects.equals(previous.distrito(), draft.distrito())) {
+            return draft.withDistrict(previous.distritoId(), previous.distrito());
+        }
+        return draft;
     }
 
     @Transactional
@@ -143,6 +184,7 @@ public class LaborPeople {
 
     public List<CatalogItem> areas() { return workers.areas(); }
     public List<PhonePrefix> phonePrefixes() { return workers.phonePrefixes(); }
+    public List<District> districts(String search) { return workers.districts(search); }
     public List<CatalogItem> jobs(long area) { return workers.jobs(area); }
     public CatalogItem addArea(String name) { return addCatalog(name, null); }
     public CatalogItem addJob(long area, String name) { return addCatalog(name, area); }

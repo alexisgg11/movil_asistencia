@@ -49,8 +49,8 @@ class PhotoStorageIntegrationTest {
         Path root = Path.of(System.getenv("QR_PHOTO_TEST_STORAGE"));
         long area = people.addArea("Área de prueba de fotos").id();
         long role = people.addJob(area, "Cargo de prueba de fotos").id();
-        people.save(new Draft(dni, "Trabajador", "De prueba", null, "fotos@example.com",
-                area, role, null, null, null, null), true);
+        people.save(new Draft(dni, "Trabajador", "De prueba", "fotos@example.com",
+                area, role, null, null, null, null, null), true);
         byte[] input;
         try (var buffer = new ByteArrayOutputStream()) {
             ImageIO.write(new BufferedImage(1000, 740, BufferedImage.TYPE_INT_RGB), "png", buffer);

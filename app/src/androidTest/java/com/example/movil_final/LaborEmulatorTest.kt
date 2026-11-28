@@ -90,6 +90,8 @@ class LaborEmulatorTest {
             sendScan(activity, requireNotNull(QrCodec.decodeImage(qrPixels, matrix.width, matrix.height)))
             waitForText("Entrada registrada")
             ui.onNodeWithText("Celular").assertExists()
+            args.getString("workerJob")?.let { ui.onNodeWithText(it).assertIsDisplayed() }
+            capture("28-marca-celular")
             ui.onNodeWithText("Listo").performClick()
 
             val administrator = runBlocking { data.login(adminDni, password, null) }
@@ -98,17 +100,25 @@ class LaborEmulatorTest {
             sendScan(activity, cardCode)
             waitForText("Verificar carné")
             waitForDescription("Foto de Rosa Prueba Carné")
+            capture("29-verificar-carne")
             val today = LocalDate.now(ZoneId.of("America/Lima"))
             val before = runBlocking { data.history(administrator, RangeFilter(today, dni = cardDni)) }
             assertTrue(before.rows.none { it.entry != null })
             ui.onNodeWithText("Confirmar entrada").performClick()
             waitForText("Entrada registrada")
             ui.onNodeWithText("Carné QR").assertExists()
+            capture("30-marca-carne")
             val mark = runBlocking { data.history(administrator, RangeFilter(today, dni = cardDni)) }
             assertEquals("CARNE", mark.rows.single().entry?.source)
             val mobileMark = runBlocking { data.history(administrator, RangeFilter(today, dni = employeeDni)) }
             assertEquals("CELULAR", mobileMark.rows.single().entry?.source)
         }
+    }
+
+    private fun capture(name: String) {
+        if (args.getString("captureDesign") != "true") return
+        ui.waitForIdle()
+        saveLaborScreenshot(instrumentation, name)
     }
 
     private fun activateInWebView(url: String, pin: String) {

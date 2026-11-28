@@ -16,10 +16,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,9 +37,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -155,10 +157,13 @@ private fun CameraPreview(enabled: Boolean, onCode: (String) -> Unit) {
     if (failed) {
         EmptyCard("No se pudo abrir la cámara trasera. Vuelve a entrar a Asistencia para reintentar.")
     } else {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(15.dp)).background(DeepBlue)
-            .semantics { contentDescription = "Cámara de asistencia" }) {
-            AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
-            FinderFrame(Modifier.fillMaxSize())
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth().height(minOf(maxWidth, 346.dp))
+                .clip(RoundedCornerShape(17.dp)).background(DeepBlue)
+                .semantics { contentDescription = "Cámara de asistencia" }) {
+                AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
+                FinderFrame(Modifier.fillMaxSize())
+            }
         }
     }
 }
@@ -166,25 +171,27 @@ private fun CameraPreview(enabled: Boolean, onCode: (String) -> Unit) {
 @Composable
 private fun FinderFrame(modifier: Modifier) {
     Canvas(modifier) {
-        val margin = size.width * 0.17f
-        val length = size.width * 0.09f
-        val right = size.width - margin
-        val bottom = size.height - margin
+        val edge = minOf(217.dp.toPx(), size.minDimension * .63f)
+        val left = (size.width - edge) / 2
+        val top = (size.height - edge) / 2
+        val right = left + edge
+        val bottom = top + edge
+        val length = minOf(27.dp.toPx(), edge / 5)
+        val radius = length / 3
         val width = 3.dp.toPx()
-        val outlineWidth = width + 2.dp.toPx()
-        val outlineColor = Color.Black.copy(alpha = 0.65f)
         fun corner(x: Float, y: Float, dx: Float, dy: Float) {
-            val start = Offset(x, y)
-            val horizontal = Offset(x + dx, y)
-            val vertical = Offset(x, y + dy)
-            drawLine(outlineColor, start, horizontal, outlineWidth, StrokeCap.Round)
-            drawLine(outlineColor, start, vertical, outlineWidth, StrokeCap.Round)
-            drawLine(Color.White, start, horizontal, width, StrokeCap.Round)
-            drawLine(Color.White, start, vertical, width, StrokeCap.Round)
+            val shape = Path().apply {
+                moveTo(x + dx * length, y)
+                lineTo(x + dx * radius, y)
+                quadraticTo(x, y, x, y + dy * radius)
+                lineTo(x, y + dy * length)
+            }
+            drawPath(shape, Color.Black.copy(alpha = .65f), style = Stroke(width + 1.dp.toPx(), cap = StrokeCap.Round))
+            drawPath(shape, Color.White, style = Stroke(width, cap = StrokeCap.Round))
         }
-        corner(margin, margin, length, length)
-        corner(right, margin, -length, length)
-        corner(margin, bottom, length, -length)
-        corner(right, bottom, -length, -length)
+        corner(left, top, 1f, 1f)
+        corner(right, top, -1f, 1f)
+        corner(left, bottom, 1f, -1f)
+        corner(right, bottom, -1f, -1f)
     }
 }

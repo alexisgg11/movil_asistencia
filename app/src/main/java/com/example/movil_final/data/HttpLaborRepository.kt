@@ -47,7 +47,7 @@ class HttpLaborRepository(endpoint: String?) : LaborRepository {
             json("confirmacion" to token, "solicitud" to id.toString(), "ubicacion" to location.json())).obj().mark()
 
     override suspend fun workers(session: LaborSession, query: String, page: Int): WorkerPage {
-        val value = request("GET", "/personas?buscar=${Uri.encode(query)}&pagina=$page", session).obj()
+        val value = request("GET", "/personas?buscar=${Uri.encode(query)}&pagina=$page&tamano=5", session).obj()
         return WorkerPage(value.getJSONArray("personas").objects { it.worker() },
             value.getLong("total"), value.getInt("pagina"), value.getInt("tamano"))
     }
@@ -59,10 +59,10 @@ class HttpLaborRepository(endpoint: String?) : LaborRepository {
     override suspend fun active(session: LaborSession, worker: WorkerRecord, enabled: Boolean): WorkerRecord =
         request("PUT", "/personas/${worker.form.dni}/estado", session, json("activo" to enabled)).obj().worker()
 
-    override suspend fun reader(session: LaborSession, worker: WorkerRecord, enabled: Boolean): WorkerRecord =
-        request("PUT", "/personas/${worker.form.dni}/lector", session, json("activo" to enabled)).obj().worker()
-
     override suspend fun profile(session: LaborSession): WorkerRecord = request("GET", "/perfil", session).obj().worker()
+
+    override suspend fun profileSite(session: LaborSession): String? =
+        request("GET", "/perfil/sede", session).obj().text("nombre")?.takeIf(String::isNotBlank)
 
     override suspend fun lookup(session: LaborSession, dni: String): Pair<String, String> {
         val result = request("GET", "/dni/$dni", session).obj()
@@ -75,6 +75,11 @@ class HttpLaborRepository(endpoint: String?) : LaborRepository {
     override suspend fun phonePrefixes(session: LaborSession): List<PhonePrefix> =
         request("GET", "/prefijos", session).array().objects {
             PhonePrefix(it.getString("prefijo"), it.getString("pais"))
+        }
+
+    override suspend fun districts(session: LaborSession, search: String): List<DistrictOption> =
+        request("GET", "/distritos?buscar=${Uri.encode(search)}", session).array().objects {
+            DistrictOption(it.getString("id"), it.getString("nombre"), it.getString("provincia"), it.getString("region"))
         }
 
     override suspend fun jobs(session: LaborSession, area: Long): List<CatalogOption> =
@@ -153,22 +158,23 @@ class HttpLaborRepository(endpoint: String?) : LaborRepository {
     private fun JSONObject.worker(): WorkerRecord {
         val names = text("nombres") ?: getString("nombre")
         val form = WorkerDraft(getString("dni"), names, text("apellidos").orEmpty(),
-            getString("codigo"), text("correo").orEmpty(), number("areaId"), number("cargoId"),
-            text("prefijo") ?: "+51", text("telefono").orEmpty(), text("distrito").orEmpty(), text("direccion").orEmpty())
+            text("correo").orEmpty(), number("areaId"), number("cargoId"), text("prefijo") ?: "+51",
+            text("telefono").orEmpty(), text("distrito").orEmpty(), text("direccion").orEmpty(), text("distritoId"))
         return WorkerRecord(form, getString("nombre"), text("area"), text("cargo"), getBoolean("activa"),
-            getBoolean("activada"), text("foto"), text("fotoOficial"), getBoolean("carneVigente"), getBoolean("lector"))
+            getBoolean("activada"), text("foto"), text("fotoOficial"), getBoolean("carneVigente"))
     }
 
     private fun WorkerDraft.json() = json("dni" to dni, "nombres" to firstNames, "apellidos" to lastNames,
-        "codigo" to code.takeIf(String::isNotBlank), "correo" to email.takeIf(String::isNotBlank),
+        "correo" to email.trim().takeIf(String::isNotBlank),
         "areaId" to areaId, "cargoId" to jobId, "prefijo" to prefix.takeIf { phone.isNotBlank() },
-        "telefono" to phone.takeIf(String::isNotBlank), "distrito" to district, "direccion" to address)
+        "telefono" to phone.takeIf(String::isNotBlank), "distrito" to district, "direccion" to address,
+        "distritoId" to districtId)
 
     private fun PunchLocation.json() = json("latitud" to latitude, "longitud" to longitude, "precision" to precision)
 
     private fun JSONObject.mark() = LaborMark(getString("nombre"), Instant.parse(getString("registradaEn")),
         LocalDate.parse(getString("fecha")), PunchType.valueOf(getString("tipo")), getInt("minutosTarde"),
-        getString("origen"), text("ipPuesto"), text("ipTrabajador"))
+        getString("origen"), text("ipPuesto"), text("ipTrabajador"), text("cargo"), text("area"))
 
     private fun JSONObject.delivery() =
         DeliveryStatus(getString("estado"), Instant.parse(getString("venceEn")), text("enlaceDePrueba"))

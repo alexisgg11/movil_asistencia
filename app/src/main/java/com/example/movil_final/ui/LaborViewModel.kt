@@ -4,6 +4,7 @@ import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.movil_final.domain.*
+import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -30,7 +31,9 @@ data class LaborState(
     val qrError: String? = null,
     val pending: CardVerification? = null,
     val photo: ByteArray? = null,
-    val mark: LaborMark? = null
+    val confirmedPerson: CardVerification? = null,
+    val mark: LaborMark? = null,
+    val historyDates: Pair<LocalDate, LocalDate>? = null
 )
 
 class LaborViewModel(private val repository: LaborRepository, private val storage: RememberedQrStore) : ViewModel() {
@@ -64,7 +67,13 @@ class LaborViewModel(private val repository: LaborRepository, private val storag
     }
 
     fun select(tab: LaborTab) {
-        mutable.update { it.copy(tab = tab, message = null, mark = null, pending = null, photo = null) }
+        mutable.update { it.copy(tab = tab, message = null, mark = null, pending = null, photo = null, confirmedPerson = null) }
+    }
+
+    fun showHistory(first: LocalDate, last: LocalDate) {
+        mutable.update {
+            it.copy(tab = LaborTab.HISTORY, message = null, historyDates = first to last)
+        }
     }
 
     fun clearMessage(message: String) {
@@ -75,12 +84,12 @@ class LaborViewModel(private val repository: LaborRepository, private val storag
         mutable.update { it.copy(message = message) }
     }
 
-    fun dismissMark() = mutable.update { it.copy(mark = null, pending = null, photo = null) }
+    fun dismissMark() = mutable.update { it.copy(mark = null, pending = null, photo = null, confirmedPerson = null) }
 
     fun scan(code: String, location: suspend () -> PunchLocation) {
         if (mutable.value.busy || mutable.value.mark != null || mutable.value.pending != null) return
         withAccount({ session -> scan(session, code, UUID.randomUUID(), location()) }) { result ->
-            mutable.update { it.copy(mark = result.mark, pending = result.pending, photo = null) }
+            mutable.update { it.copy(mark = result.mark, pending = result.pending, photo = null, confirmedPerson = null) }
             result.pending?.let { pending ->
                 withAccount({ session -> verificationPhoto(session, pending.token) }) { photo ->
                     mutable.update { if (it.pending == pending) it.copy(photo = photo) else it }
@@ -93,7 +102,7 @@ class LaborViewModel(private val repository: LaborRepository, private val storag
         val pending = mutable.value.pending ?: return
         if (mutable.value.photo == null || mutable.value.busy) return
         withAccount({ session -> confirm(session, pending.token, UUID.randomUUID(), location()) }) { mark ->
-            mutable.update { it.copy(mark = mark, pending = null, photo = null) }
+            mutable.update { it.copy(mark = mark, pending = null, confirmedPerson = pending) }
         }
     }
 

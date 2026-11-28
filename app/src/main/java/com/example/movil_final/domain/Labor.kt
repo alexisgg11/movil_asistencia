@@ -29,14 +29,14 @@ data class WorkerDraft(
     val dni: String = "",
     val firstNames: String = "",
     val lastNames: String = "",
-    val code: String = "",
     val email: String = "",
     val areaId: Long? = null,
     val jobId: Long? = null,
     val prefix: String = "+51",
     val phone: String = "",
     val district: String = "",
-    val address: String = ""
+    val address: String = "",
+    val districtId: String? = null
 )
 
 data class WorkerRecord(
@@ -48,13 +48,13 @@ data class WorkerRecord(
     val activated: Boolean,
     val photo: String?,
     val officialPhoto: String?,
-    val card: Boolean,
-    val reader: Boolean
+    val card: Boolean
 )
 
 data class WorkerPage(val rows: List<WorkerRecord>, val total: Long, val page: Int, val size: Int)
 data class CatalogOption(val id: Long, val name: String)
 data class PhonePrefix(val code: String, val country: String)
+data class DistrictOption(val id: String, val name: String, val province: String, val region: String)
 data class DeliveryStatus(val status: String, val expires: Instant, val previewUrl: String?)
 data class PunchLocation(val latitude: Double, val longitude: Double, val precision: Float)
 
@@ -96,7 +96,9 @@ data class LaborMark(
     val lateMinutes: Int,
     val source: String,
     val stationIp: String?,
-    val workerIp: String?
+    val workerIp: String?,
+    val job: String?,
+    val area: String?
 )
 
 data class ScanResult(val mark: LaborMark?, val pending: CardVerification?)
@@ -127,11 +129,12 @@ interface LaborRepository {
     suspend fun workers(session: LaborSession, query: String, page: Int): WorkerPage
     suspend fun saveWorker(session: LaborSession, worker: WorkerDraft, creating: Boolean): WorkerRecord
     suspend fun active(session: LaborSession, worker: WorkerRecord, enabled: Boolean): WorkerRecord
-    suspend fun reader(session: LaborSession, worker: WorkerRecord, enabled: Boolean): WorkerRecord
     suspend fun profile(session: LaborSession): WorkerRecord
+    suspend fun profileSite(session: LaborSession): String?
     suspend fun lookup(session: LaborSession, dni: String): Pair<String, String>
     suspend fun areas(session: LaborSession): List<CatalogOption>
     suspend fun phonePrefixes(session: LaborSession): List<PhonePrefix>
+    suspend fun districts(session: LaborSession, search: String): List<DistrictOption>
     suspend fun jobs(session: LaborSession, area: Long): List<CatalogOption>
     suspend fun addCatalog(session: LaborSession, name: String, area: Long?): CatalogOption
     suspend fun photo(session: LaborSession, dni: String, id: String): ByteArray
