@@ -89,4 +89,12 @@ DB_POOL_IDLE=0
 
 ## Flujo de cambios en GitHub
 
-Crea una rama a partir de `main`, sube los cambios a esa rama y abre un pull request con destino a `main`. Verifica el cambio antes de integrar el pull request.
+1. Crea una rama desde `main` con un nombre que describa el cambio, como `fix/validacion-dni`, `feature/reporte-mensual` o `docs/instalacion`.
+2. Escribe los commits y los títulos de los pull requests con el formato `tipo/modulo: descripción`. Por ejemplo, `fix/personas: valida el formato del DNI`.
+3. Abre un pull request hacia `main` y verifica el cambio. Usa **Squash and merge** para dejar un commit por pull request en `main`. GitHub elimina la rama de trabajo después de integrarla.
+
+## Versiones de Android
+
+- Usa `mayor.menor.parche` en `versionName`. Sube el parche para correcciones, la versión menor para funciones compatibles y la mayor para cambios incompatibles.
+- Incrementa `versionCode` en cada publicación. Firma cada APK con la misma clave de distribución para que pueda actualizar las instalaciones existentes.
+- Integra el cambio de versión por pull request y compila el APK firmado desde ese commit de `main`. Etiqueta ese commit con la versión, por ejemplo `v1.0.1`, y adjunta el APK al release de la misma etiqueta.
