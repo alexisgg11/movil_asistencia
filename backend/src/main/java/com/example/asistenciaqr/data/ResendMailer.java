@@ -1,5 +1,7 @@
 package com.example.asistenciaqr.data;
 
+import com.example.asistenciaqr.domain.InvitationMailer;
+import com.example.asistenciaqr.domain.RuleViolation;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Base64;
@@ -7,8 +9,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -17,7 +19,8 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 @Component
-public class ResendMailer {
+@ConditionalOnProperty(name = "MAIL_MODE", havingValue = "resend")
+public class ResendMailer implements InvitationMailer {
     private final String apiKey;
     private final String sender;
     private final RestClient client;
@@ -32,24 +35,31 @@ public class ResendMailer {
         client = RestClient.builder().requestFactory(requestFactory).baseUrl("https://api.resend.com").build();
     }
 
-    public boolean configured() {
-        return !apiKey.isBlank() && !sender.isBlank();
+    @Override
+    public String name() {
+        return "Resend";
     }
 
-    public void send(UUID id, String recipient, String link, byte[] pdf) {
-        if (!configured()) throw new DeliveryFailure(0, "Configura el remitente y la clave de Resend.");
+    @Override
+    public void validateConfiguration() {
+        if (apiKey.isBlank() || sender.isBlank()) {
+            throw new RuleViolation(RuleViolation.Kind.CONFLICT, "CORREO_NO_CONFIGURADO",
+                    "Configura el remitente y la clave de Resend.");
+        }
+    }
+
+    @Override
+    public void send(InvitationEmail email) {
         Map<String, Object> mail = new LinkedHashMap<>();
         mail.put("from", sender);
-        mail.put("to", List.of(recipient));
-        mail.put("subject", "Activa tu cuenta en Asistencia QR");
-        mail.put("text", "Abre este enlace para elegir y confirmar tu clave de seis dígitos.\n\n" + link
-                + "\n\nEl enlace es de un solo uso y vence 24 horas después de emitirse."
-                + (pdf == null ? "" : "\n\nAdjuntamos tu carné para marcar asistencia."));
-        if (pdf != null) mail.put("attachments", List.of(
-                Map.of("filename", "carne-de-trabajador.pdf", "content", Base64.getEncoder().encodeToString(pdf))));
+        mail.put("to", List.of(email.recipient()));
+        mail.put("subject", InvitationEmail.SUBJECT);
+        mail.put("text", email.body());
+        if (email.card() != null) mail.put("attachments", List.of(
+                Map.of("filename", InvitationEmail.CARD_FILENAME, "content", Base64.getEncoder().encodeToString(email.card()))));
         try {
             client.post().uri("/emails").contentType(MediaType.APPLICATION_JSON)
-                    .headers(h -> h.setBearerAuth(apiKey)).header("Idempotency-Key", "activacion/" + id)
+                    .headers(h -> h.setBearerAuth(apiKey)).header("Idempotency-Key", "activacion/" + email.id())
                     .body(mail).retrieve().toBodilessEntity();
         } catch (RestClientResponseException failure) {
             int status = failure.getStatusCode().value();
@@ -70,16 +80,4 @@ public class ResendMailer {
         }
     }
 
-    public static final class DeliveryFailure extends RuntimeException {
-        private final int status;
-
-        private DeliveryFailure(int status, String message) {
-            super(message);
-            this.status = status;
-        }
-
-        public int status() {
-            return status;
-        }
-    }
 }

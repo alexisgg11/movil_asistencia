@@ -15,6 +15,7 @@
 local.properties
 .env
 .env.*
+client_secret_*.json
 *.md
 !/README.md
 *.dump

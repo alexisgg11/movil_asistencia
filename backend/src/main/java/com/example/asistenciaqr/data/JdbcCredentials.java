@@ -172,13 +172,14 @@ public class JdbcCredentials {
         return changed == 1;
     }
 
-    public Optional<MailJob> mail(UUID id, Instant now) {
+    public Optional<MailJob> lockMail(UUID id, Instant now) {
         return jdbc.query("""
                 SELECT e.id,i.correo,e.token_protegido,c.pdf,i.vence_en
                 FROM asistencia_qr.envio_correo e JOIN asistencia_qr.invitacion i ON e.id=i.id
                 LEFT JOIN asistencia_qr.carne c ON c.id=e.carne_id
                 WHERE e.id=? AND e.token_protegido IS NOT NULL AND i.revocada_en IS NULL
                   AND i.utilizada_en IS NULL AND i.vence_en>? AND (c.id IS NULL OR c.revocado_en IS NULL)
+                FOR UPDATE OF e
                 """, (r, at) -> new MailJob(id, r.getString("correo"), r.getBytes("token_protegido"),
                 r.getBytes("pdf"), instant(r, "vence_en")), id, utc(now)).stream().findFirst();
     }
