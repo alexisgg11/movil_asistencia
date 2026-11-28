@@ -96,7 +96,8 @@ private fun LaborHeader(account: LaborSession, tab: LaborTab, enabled: Boolean, 
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                 LaborBrand()
                 Column(Modifier.weight(1f)) {
-                    Text("Asistencia QR", style = MaterialTheme.typography.titleSmall, color = DeepBlue)
+                    Text("Asistencia QR", style = MaterialTheme.typography.titleSmall, color = DeepBlue,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val subtitle = when {
                         tab == LaborTab.SCANNER -> "Puesto de asistencia"
                         account.canManage -> "Administración"
@@ -105,10 +106,9 @@ private fun LaborHeader(account: LaborSession, tab: LaborTab, enabled: Boolean, 
                     Text(subtitle, color = MutedBlue, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelMedium)
                 }
-                if (tab == LaborTab.PANEL || tab == LaborTab.PROFILE) {
-                    IconButton(logout, enabled = enabled) {
-                        AppIcon(Symbol.Logout, Modifier.size(19.dp), MaterialTheme.colorScheme.secondary, "Cerrar sesión")
-                    }
+                IconButton(onClick = logout, enabled = enabled,
+                    colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.secondary)) {
+                    AppIcon(Symbol.Logout, Modifier.size(20.dp), LocalContentColor.current, "Cerrar sesión")
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

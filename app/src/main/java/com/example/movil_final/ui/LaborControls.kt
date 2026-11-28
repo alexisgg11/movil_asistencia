@@ -201,13 +201,15 @@ internal fun LaborSelect(
     hint: String = "Seleccionar",
     symbol: Symbol = Symbol.Down,
     stacked: Boolean = false,
-    error: String? = null
+    error: String? = null,
+    leadingContent: (@Composable () -> Unit)? = null
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
         if (!stacked) FieldLabel(label)
         Box(Modifier.fillMaxWidth().clip(fieldShape).clickable(enabled = enabled, role = Role.Button, onClick = open)
             .semantics { contentDescription = label }) {
             FieldSurface(enabled, error != null) {
+                leadingContent?.invoke()
                 Column(Modifier.weight(1f)) {
                     if (stacked) Text(label, color = MutedBlue, style = MaterialTheme.typography.bodySmall)
                     Text(value ?: hint, color = if (enabled && value != null) DeepBlue else MutedBlue,

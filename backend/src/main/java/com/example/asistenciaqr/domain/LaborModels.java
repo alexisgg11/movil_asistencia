@@ -27,14 +27,20 @@ public final class LaborModels {
     }
 
     public record CatalogItem(long id, String nombre) {}
-    public record PhonePrefix(String prefijo, String pais) {}
+    public record PhonePrefix(String prefijo, String pais, List<String> regiones, List<Integer> longitudes,
+                              String patronNacional, String ayuda) {
+        public boolean accepts(String number) {
+            return longitudes.contains(number.length()) && number.length() + prefijo.length() - 1 <= 15
+                    && number.matches("[0-9]+") && (patronNacional == null || number.matches(patronNacional));
+        }
+    }
     public record District(String id, String nombre, String provincia, String region) {}
     public record Format(short id, float anchoMm, float altoMm, String marca) {}
     public record Card(UUID id, String dni, UUID foto, byte[] pdf, Instant revocadoEn) {}
     public record Invitation(UUID id, String dni, String correo, Instant venceEn, Instant utilizadaEn,
                              Instant revocadaEn, boolean restablecimiento) {}
     public record MailJob(UUID id, String correo, byte[] tokenProtegido, byte[] pdf, Instant venceEn) {}
-    public record Delivery(String estado, Instant venceEn, String enlaceDePrueba) {}
+    public record Delivery(String estado, Instant venceEn, String enlaceDePrueba, String mensaje) {}
     public record Link(String dni, Instant venceEn, String ip) {}
     public record MobileCode(String dni, Instant venceEn, Instant usadoEn, String ip) {}
     public record Login(String dni, String nombre, String rol, String token, Instant venceEn,
