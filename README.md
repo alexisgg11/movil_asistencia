@@ -86,3 +86,7 @@ DB_POOL_IDLE=0
 - Backend `mvn verify`. Para activar las pruebas de integración existentes, indica `QR_TEST_DB_URL`, `QR_TEST_DB_USER` y `QR_TEST_DB_PASSWORD` para un PostgreSQL de pruebas independiente.
 - Android `.\gradlew.bat :app:testDebugUnitTest`. La prueba instrumentada `LaborEmulatorTest` usa una ficha con invitación, un carné generado, una sede y horarios de prueba. Compila los APK con `-PASISTENCIA_EMULATOR_TEST=true` para instalarlos con un identificador separado.
 - La prueba de persistencia de fotos usa `QR_PHOTO_TEST_DB_URL`, `QR_PHOTO_TEST_DB_USER`, `QR_PHOTO_TEST_DB_PASSWORD` y `QR_PHOTO_TEST_STORAGE`. Apunta las pruebas a una base independiente y a una carpeta temporal.
+
+## Flujo de cambios en GitHub
+
+Crea una rama a partir de `main`, sube los cambios a esa rama y abre un pull request con destino a `main`. Verifica el cambio antes de integrar el pull request.
