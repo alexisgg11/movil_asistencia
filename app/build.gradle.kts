@@ -5,11 +5,11 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-val apiUrl = providers.gradleProperty("ASISTENCIA_API_URL").orElse("").get().trimEnd('/')
+val apiUrl = providers.gradleProperty("ASISTENCIA_API_URL").get().trim().trimEnd('/')
 val emulatorTest = providers.gradleProperty("ASISTENCIA_EMULATOR_TEST").orElse("false").get().toBoolean()
-val apiUri = URI(apiUrl)
-require(apiUrl.isEmpty() || (apiUri.scheme in listOf("http", "https") && apiUri.host != null &&
-    apiUri.rawUserInfo == null && apiUri.rawFragment == null && apiUri.rawQuery == null)) {
+val apiUri = runCatching { URI(apiUrl) }.getOrNull()
+require(apiUri != null && apiUri.scheme in listOf("http", "https") && apiUri.host != null &&
+    apiUri.rawUserInfo == null && apiUri.rawFragment == null && apiUri.rawQuery == null) {
     "ASISTENCIA_API_URL debe ser una URL HTTP o HTTPS sin credenciales, consulta ni fragmento."
 }
 

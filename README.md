@@ -2,7 +2,15 @@
 
 Aplicación Android en Kotlin y API Spring Boot con PostgreSQL. Android usa una única API y el backend mantiene los datos de todos los dispositivos en PostgreSQL. El tráfico entre Android y Spring Boot usa HTTPS en el entorno público.
 
-## Ejecutar localmente
+## Probar la app en Android Studio
+
+1. Abre la carpeta raíz del proyecto en Android Studio y espera la sincronización de Gradle.
+2. Selecciona **app** y un emulador o teléfono, y pulsa **Run**.
+3. Inicia sesión con una cuenta habilitada.
+
+Con acceso a Internet, la app se conecta por HTTPS a Railway desde cualquier red. La URL pública ya viene configurada en `gradle.properties`. [Backend de Asistencia QR](https://movil.up.railway.app/api/salud)
+
+## Desarrollo con un backend local
 
 1. Configura PostgreSQL y crea una base vacía o reutiliza la del proyecto. Crea `backend/.env` con `DB_URL` como URL JDBC, `DB_USER` y `DB_PASSWORD`. Flyway actualiza el esquema `asistencia_qr` y preserva las cuentas y los registros anteriores. Guarda las credenciales de desarrollo en ese archivo local.
 2. Si la base todavía no tiene administración, completa `ADMIN_DNI`, `ADMIN_NAME` y `ADMIN_PASSWORD`. Arranca el servicio, verifica el acceso y retira esas variables de aprovisionamiento.
@@ -20,11 +28,14 @@ mvn package
 java -jar target/asistencia-qr-api-1.0.0.jar
 ```
 
-5. Abre el proyecto en Android Studio y ejecuta `app` en el emulador. En debug se usa `http://10.0.2.2:8084` de forma predeterminada. Si cambiaste el puerto, pasa `-PASISTENCIA_API_URL=http://10.0.2.2:<puerto>` al compilar.
+5. Si necesitas probar el backend local desde el emulador, ejecuta este comando desde la raíz. La variante de prueba se instala por separado.
+
+```powershell
+.\gradlew.bat :app:installDebug -PASISTENCIA_API_URL=http://10.0.2.2:8084 -PASISTENCIA_EMULATOR_TEST=true
+```
+
 6. Inicia sesión como administrador. En Personas crea el área, el cargo y la ficha con correo, carga una foto oficial y asigna un horario. Configura sede, radio y franja de marcación. Desde **Acceso y carné**, pulsa **Emitir y enviar**. La vista previa abre el enlace temporal y usa datos de esa base. El puesto requiere ubicación reciente y cámara autorizada.
 7. El trabajador elige y confirma su clave desde el enlace, y entra con DNI y clave. En el puesto, el QR móvil se registra al validarse. El carné muestra la foto oficial y el administrador o portero confirma la marcación. El PDF de la ficha es el mismo archivo que se adjunta al correo.
-
-En Android de producción, `ASISTENCIA_API_URL` recibe la URL HTTPS de Railway. El APK lleva únicamente esa URL.
 
 ## PostgreSQL de Railway
 
@@ -51,13 +62,7 @@ DB_POOL_IDLE=0
 2. Configura las referencias de PostgreSQL y `LABOR_SECRET` en **Variables**. Asegura `SERVER_ADDRESS=0.0.0.0` y usa el puerto de `PORT`. En una base vacía, añade temporalmente las variables `ADMIN_DNI`, `ADMIN_NAME` y `ADMIN_PASSWORD` de aprovisionamiento. Si solo vas a usar la asistencia laboral, configura `LEGACY_JOBS_ENABLED=false`.
 3. El volumen de PostgreSQL conserva las fichas, fotos comprimidas y PDF emitidos. Las fotos se sirven por la API autenticada. En Railway Free, ese volumen cubre el almacenamiento de la app y de la base.
 4. Despliega Spring Boot. Con un repositorio privado, configura `/backend` como directorio raíz del servicio. Si usas la CLI de Railway, desde la raíz local del proyecto usa `railway link` y `railway up ./backend --path-as-root --service <nombre-del-backend>`. La raíz de la compilación debe contener el `Dockerfile`.
-5. En **Settings → Networking → Public Networking**, pulsa **Generate Domain** y abre `https://<servicio>.up.railway.app/api/salud`. Usa la raíz HTTPS en `PUBLIC_BASE_URL` del backend y en `ASISTENCIA_API_URL` al compilar Android. En el backend también puedes asignar `PUBLIC_BASE_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}` después de crear el dominio.
-6. Compila Android con el dominio público. Los teléfonos llaman a ese backend aunque estén en redes distintas.
-
-```powershell
-Set-Location C:\Android\movil_final
-.\gradlew.bat :app:assembleRelease -PASISTENCIA_API_URL=https://mi-backend.up.railway.app
-```
+5. En **Settings → Networking → Public Networking**, pulsa **Generate Domain** y abre `https://<servicio>.up.railway.app/api/salud`. Si cambias el dominio, actualiza `PUBLIC_BASE_URL` en Railway y `ASISTENCIA_API_URL` en el archivo `gradle.properties` del proyecto. En el backend también puedes asignar `PUBLIC_BASE_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}` después de crear el dominio.
 
 [Despliegue con la CLI](https://docs.railway.com/cli/deploying) · [Dominios HTTPS](https://docs.railway.com/networking/domains/working-with-domains) · [Límites de volúmenes](https://docs.railway.com/volumes/reference)
 
