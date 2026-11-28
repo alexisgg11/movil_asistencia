@@ -32,10 +32,8 @@ public class LaborSettings {
     }
 
     boolean preview() { return mode.equals("preview"); }
-    boolean sendsMail() { return mode.equals("resend"); }
 
     void validateDelivery() {
-        if (!preview() && !sendsMail()) throw unavailable("Configura el envío de invitaciones.");
         activationUrl(OpaqueTokens.create());
         key();
     }

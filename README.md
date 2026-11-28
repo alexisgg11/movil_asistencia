@@ -72,6 +72,27 @@ DB_POOL_IDLE=0
 
 [Despliegue con la CLI](https://docs.railway.com/cli/deploying) · [Dominios HTTPS](https://docs.railway.com/networking/domains/working-with-domains) · [Límites de volúmenes](https://docs.railway.com/volumes/reference)
 
+## Correo con Gmail
+
+Gmail envía las invitaciones por HTTPS desde la cuenta autorizada. El enlace de activación usa el dominio de Railway.
+
+1. Accede a Google Cloud con el Gmail remitente y crea un proyecto en **Modo Personal**. Elige un cliente OAuth de tipo **Aplicación web** y agrega `https://developers.google.com/oauthplayground` como URI de redirección autorizada. Habilita la **API de Gmail** en ese mismo proyecto.
+2. Abre OAuth Playground. En el engranaje, selecciona **Use your own OAuth credentials**, introduce los valores de ese cliente y usa **Access type → Offline**. En el primer paso, autoriza el alcance `https://www.googleapis.com/auth/gmail.send` con la misma cuenta.
+3. Pulsa **Exchange authorization code for tokens** y copia el **Refresh token**. Guarda los valores en **Variables** del servicio Spring Boot en Railway y aplica el cambio.
+
+| Variable | Valor |
+| --- | --- |
+| `GMAIL_FROM` | Dirección del Gmail autorizado |
+| `GMAIL_CLIENT_ID` | ID del cliente OAuth |
+| `GMAIL_CLIENT_SECRET` | Secreto del cliente OAuth |
+| `GMAIL_REFRESH_TOKEN` | Refresh token obtenido con el cliente |
+| `MAIL_MODE` | `gmail` |
+| `PUBLIC_BASE_URL` | URL pública HTTPS del backend |
+
+4. Desde **Acceso y carné**, emite una invitación a un correo de prueba que puedas revisar. Comprueba el enlace de activación y el PDF adjunto, y revisa el estado que muestra la app.
+
+[Modo Personal de Google Cloud](https://console.cloud.google.com/auth/overview/personal) · [Habilitar Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com) · [OAuth Playground](https://developers.google.com/oauthplayground/) · [Variables de Railway](https://docs.railway.com/variables)
+
 ## Correo con Resend
 
 1. En **Domains → Add Domain**, agrega un dominio o subdominio cuyo DNS puedas administrar. Publica los registros de envío que muestra Resend, incluido DKIM y los registros SPF y MX del retorno. Pulsa **Verify DNS Records** y espera a que el dominio quede verificado para envío.
@@ -88,6 +109,7 @@ Para activar la consulta de DNI, configura `APISPERU_TOKEN` en Railway. El formu
 - Backend `mvn verify`. Para activar las pruebas de integración existentes, indica `QR_TEST_DB_URL`, `QR_TEST_DB_USER` y `QR_TEST_DB_PASSWORD` para un PostgreSQL de pruebas independiente.
 - Android `.\gradlew.bat :app:testDebugUnitTest`. La prueba instrumentada `LaborEmulatorTest` usa una ficha con invitación, un carné generado, una sede y horarios de prueba. Compila los APK con `-PASISTENCIA_EMULATOR_TEST=true` para instalarlos con un identificador separado.
 - La prueba de persistencia de fotos usa `QR_PHOTO_TEST_DB_URL`, `QR_PHOTO_TEST_DB_USER`, `QR_PHOTO_TEST_DB_PASSWORD` y `QR_PHOTO_TEST_STORAGE`. Apunta las pruebas a una base independiente y a una carpeta temporal.
+- La prueba de envío con Gmail usa `QR_GMAIL_TEST_DB_URL`, `QR_GMAIL_TEST_DB_USER` y `QR_GMAIL_TEST_DB_PASSWORD`. Usa una base independiente para comprobar la invitación, el PDF y los reintentos con Google simulado.
 
 ## Flujo de cambios en GitHub
 

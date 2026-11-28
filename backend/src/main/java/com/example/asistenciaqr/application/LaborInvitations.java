@@ -2,7 +2,9 @@ package com.example.asistenciaqr.application;
 
 import com.example.asistenciaqr.data.JdbcCredentials;
 import com.example.asistenciaqr.data.JdbcWorkers;
-import com.example.asistenciaqr.data.ResendMailer;
+import com.example.asistenciaqr.domain.InvitationMailer;
+import com.example.asistenciaqr.domain.InvitationMailer.DeliveryFailure;
+import com.example.asistenciaqr.domain.InvitationMailer.InvitationEmail;
 import com.example.asistenciaqr.domain.LaborModels.Card;
 import com.example.asistenciaqr.domain.LaborModels.Delivery;
 import com.example.asistenciaqr.domain.LaborModels.Worker;
@@ -10,6 +12,7 @@ import com.example.asistenciaqr.domain.RuleViolation;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,12 +29,12 @@ public class LaborInvitations {
     private final LaborPeople people;
     private final JdbcCredentials data;
     private final LaborSettings settings;
-    private final ResendMailer mailer;
+    private final Optional<InvitationMailer> mailer;
     private final TransactionTemplate transactions;
     private final Clock clock;
 
     public LaborInvitations(JdbcWorkers workers, LaborPeople people, JdbcCredentials data, LaborSettings settings,
-                           ResendMailer mailer, TransactionTemplate transactions, Clock clock) {
+                           Optional<InvitationMailer> mailer, TransactionTemplate transactions, Clock clock) {
         this.workers = workers;
         this.people = people;
         this.data = data;
@@ -42,21 +45,28 @@ public class LaborInvitations {
     }
 
     public Delivery issue(String dni, boolean reset) {
+        InvitationMailer transport = settings.preview() ? null : requireMailer();
         settings.validateDelivery();
-        if (settings.sendsMail() && !mailer.configured()) {
-            throw new RuleViolation(CONFLICT, "CORREO_NO_CONFIGURADO", "Configura el remitente y la clave de Resend.");
-        }
         Prepared result = transactions.execute(status -> prepare(dni, reset));
-        if (settings.preview()) {
+        if (transport == null) {
             return new Delivery("VISTA_PREVIA", result.expiry(), settings.activationUrl(result.token()), null);
         }
-        return retry(result.id());
+        return deliver(result.id(), transport);
     }
 
     public Delivery retry(String dni) {
         UUID id = data.latestMail(dni).orElseThrow(() ->
                 new RuleViolation(CONFLICT, "CORREO_NO_PENDIENTE", "Emite una invitación para enviar un correo."));
-        return retry(id);
+        InvitationMailer transport = requireMailer();
+        settings.validateDelivery();
+        return deliver(id, transport);
+    }
+
+    private InvitationMailer requireMailer() {
+        InvitationMailer transport = mailer.orElseThrow(() ->
+                new RuleViolation(CONFLICT, "ACTIVACION_NO_CONFIGURADA", "Configura el envío de invitaciones."));
+        transport.validateConfiguration();
+        return transport;
     }
 
     private Prepared prepare(String dni, boolean reset) {
@@ -81,15 +91,20 @@ public class LaborInvitations {
         return new Prepared(id, token, expiry);
     }
 
-    private Delivery retry(UUID id) {
-        var job = data.mail(id, clock.instant()).orElseThrow(() ->
+    private Delivery deliver(UUID id, InvitationMailer transport) {
+        return transactions.execute(status -> deliverLocked(id, transport));
+    }
+
+    private Delivery deliverLocked(UUID id, InvitationMailer transport) {
+        var job = data.lockMail(id, clock.instant()).orElseThrow(() ->
                 new RuleViolation(CONFLICT, "CORREO_NO_PENDIENTE", "No hay un correo pendiente y vigente."));
         String error = null;
         try {
-            mailer.send(id, job.correo(), settings.activationUrl(settings.open(job.tokenProtegido())), job.pdf());
-        } catch (ResendMailer.DeliveryFailure ex) {
+            String link = settings.activationUrl(settings.open(job.tokenProtegido()));
+            transport.send(new InvitationEmail(id, job.correo(), link, job.pdf()));
+        } catch (DeliveryFailure ex) {
             error = ex.getMessage();
-            log.warn("No se completó el envío de la invitación {}. Estado de Resend: {}", id, ex.status());
+            log.warn("No se completó el envío de la invitación {}. Estado de {}: {}", id, transport.name(), ex.status());
         } catch (RuntimeException ex) {
             error = "No se pudo preparar el correo de activación.";
             log.warn("No se pudo preparar el correo de la invitación {}.", id);
