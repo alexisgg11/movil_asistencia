@@ -1,0 +1,96 @@
+package com.example.asistenciaqr.application;
+
+import com.example.asistenciaqr.data.JdbcCredentials;
+import com.example.asistenciaqr.data.JdbcWorkers;
+import com.example.asistenciaqr.data.ResendMailer;
+import com.example.asistenciaqr.domain.LaborModels.Card;
+import com.example.asistenciaqr.domain.LaborModels.Delivery;
+import com.example.asistenciaqr.domain.LaborModels.Worker;
+import com.example.asistenciaqr.domain.RuleViolation;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.UUID;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import static com.example.asistenciaqr.domain.RuleViolation.Kind.CONFLICT;
+import static com.example.asistenciaqr.domain.RuleViolation.Kind.INVALID;
+
+@Service
+public class LaborInvitations {
+    private final JdbcWorkers workers;
+    private final LaborPeople people;
+    private final JdbcCredentials data;
+    private final LaborSettings settings;
+    private final ResendMailer mailer;
+    private final TransactionTemplate transactions;
+    private final Clock clock;
+
+    public LaborInvitations(JdbcWorkers workers, LaborPeople people, JdbcCredentials data, LaborSettings settings,
+                           ResendMailer mailer, TransactionTemplate transactions, Clock clock) {
+        this.workers = workers;
+        this.people = people;
+        this.data = data;
+        this.settings = settings;
+        this.mailer = mailer;
+        this.transactions = transactions;
+        this.clock = clock;
+    }
+
+    public Delivery issue(String dni, boolean reset) {
+        settings.validateDelivery();
+        if (settings.sendsMail() && !mailer.configured()) {
+            throw new RuleViolation(CONFLICT, "CORREO_NO_CONFIGURADO", "Configura el remitente y la clave de Resend.");
+        }
+        Prepared result = transactions.execute(status -> prepare(dni, reset));
+        if (settings.preview()) {
+            return new Delivery("VISTA_PREVIA", result.expiry(), settings.activationUrl(result.token()));
+        }
+        return retry(result.id());
+    }
+
+    public Delivery retry(String dni) {
+        UUID id = data.latestMail(dni).orElseThrow(() ->
+                new RuleViolation(CONFLICT, "CORREO_NO_PENDIENTE", "Emite una invitación para enviar un correo."));
+        return retry(id);
+    }
+
+    private Prepared prepare(String dni, boolean reset) {
+        workers.lock(dni);
+        Worker worker = people.worker(dni);
+        if (!worker.activa() || worker.correo() == null) {
+            throw new RuleViolation(INVALID, "INVITACION_INVALIDA", "Se requiere una ficha activa con correo.");
+        }
+        if (worker.activada() != reset) {
+            throw new RuleViolation(CONFLICT, "INVITACION_INVALIDA",
+                    reset ? "La cuenta todavía debe activarse." : "La cuenta está activa. Usa Restablecer clave.");
+        }
+        Card card = reset ? null : people.issueCard(dni, false);
+        Instant now = clock.instant();
+        Instant expiry = now.plus(Duration.ofHours(24));
+        String token = OpaqueTokens.create();
+        UUID id = UUID.randomUUID();
+        data.revokeInvitations(dni, now);
+        data.invite(id, dni, worker.correo(), OpaqueTokens.digest(token), reset, now, expiry,
+                card == null ? null : card.id(), settings.preview() ? null : settings.seal(token),
+                settings.preview() ? "VISTA_PREVIA" : "EN_COLA");
+        return new Prepared(id, token, expiry);
+    }
+
+    private Delivery retry(UUID id) {
+        var job = data.mail(id, clock.instant()).orElseThrow(() ->
+                new RuleViolation(CONFLICT, "CORREO_NO_PENDIENTE", "No hay un correo pendiente y vigente."));
+        boolean sent = false;
+        try {
+            mailer.send(id, job.correo(), settings.activationUrl(settings.open(job.tokenProtegido())), job.pdf());
+            sent = true;
+        } catch (RuntimeException ex) {
+            LoggerFactory.getLogger(LaborInvitations.class).warn("No se completó el envío de la invitación {}.", id);
+        }
+        return new Delivery(data.updateMail(id, sent, clock.instant()), job.venceEn(), null);
+    }
+
+    private record Prepared(UUID id, String token, Instant expiry) {}
+}

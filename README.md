@@ -1,0 +1,77 @@
+# Asistencia QR
+
+Aplicación Android en Kotlin y API Spring Boot con PostgreSQL. Android usa una única API y el backend mantiene los datos de todos los dispositivos en PostgreSQL. El tráfico entre Android y Spring Boot usa HTTPS en el entorno público.
+
+## Ejecutar localmente
+
+1. Configura PostgreSQL y crea una base vacía o reutiliza la del proyecto. Crea `backend/.env` con `DB_URL` como URL JDBC, `DB_USER` y `DB_PASSWORD`. Flyway actualiza el esquema `asistencia_qr` y preserva las cuentas y los registros anteriores. Guarda las credenciales de desarrollo en ese archivo local.
+2. Si la base todavía no tiene administración, completa `ADMIN_DNI`, `ADMIN_NAME` y `ADMIN_PASSWORD`. Arranca el servicio, verifica el acceso y retira esas variables de aprovisionamiento.
+3. Para probar activaciones locales, configura `MAIL_MODE=preview` y `PUBLIC_BASE_URL=http://10.0.2.2:8084`. Genera un secreto de 32 bytes en PowerShell y guarda el resultado directamente en `LABOR_SECRET`.
+
+```powershell
+$serverSecret = [Convert]::ToBase64String([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+```
+
+4. Compila la API y arráncala desde la carpeta del backend.
+
+```powershell
+Set-Location C:\Android\movil_final\backend
+mvn package
+java -jar target/asistencia-qr-api-1.0.0.jar
+```
+
+5. Abre el proyecto en Android Studio y ejecuta `app` en el emulador. En debug se usa `http://10.0.2.2:8084` de forma predeterminada. Si cambiaste el puerto, pasa `-PASISTENCIA_API_URL=http://10.0.2.2:<puerto>` al compilar.
+6. Inicia sesión como administrador. En Personas crea el área, el cargo y la ficha con correo, carga una foto oficial y asigna un horario. Configura sede, radio y franja de marcación. Desde **Acceso y carné**, pulsa **Emitir y enviar**. La vista previa abre el enlace temporal y usa datos de esa base. El puesto requiere ubicación reciente y cámara autorizada.
+7. El trabajador elige y confirma su clave desde el enlace, y entra con DNI y clave. En el puesto, el QR móvil se registra al validarse. El carné muestra la foto oficial y el administrador o portero confirma la marcación. El PDF de la ficha es el mismo archivo que se adjunta al correo.
+
+En Android de producción, `ASISTENCIA_API_URL` recibe la URL HTTPS de Railway. El APK lleva únicamente esa URL.
+
+## PostgreSQL de Railway
+
+1. En el proyecto de Railway, abre **New → Database → PostgreSQL**. La base y el backend deben estar en el mismo proyecto y entorno para comunicarse por la red privada.
+2. En **Variables** del servicio Spring Boot, añade estas referencias. Si tu base tiene otro nombre de servicio, reemplaza `Postgres` por el nombre exacto.
+
+```text
+DB_URL=jdbc:postgresql://${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}?sslmode=require
+DB_USER=${{Postgres.PGUSER}}
+DB_PASSWORD=${{Postgres.PGPASSWORD}}
+DB_POOL_MAX=4
+DB_POOL_IDLE=0
+```
+
+3. Flyway crea el esquema `asistencia_qr` al iniciar con una base vacía. Para migrar, audita las cuentas, fichas, jornadas y marcaciones en una copia de la base local y conserva los registros de uso real. Haz el respaldo con `pg_dump` fuera del repositorio y restáuralo en la base de destino antes del primer arranque. Conserva `LABOR_SECRET` del origen si hay claves activadas que deban seguir funcionando.
+4. Si el origen tiene fotos de una versión anterior, inicia una copia local del backend con `PROFILE_IMPORT_LEGACY=true` y `PROFILE_STORAGE_PATH` apuntando a la carpeta original. Las fotos se incorporan a PostgreSQL conservando sus identificadores. Verifica que `SELECT count(*) FROM asistencia_qr.foto_perfil WHERE jpeg IS NULL;` devuelve cero antes del respaldo. El backend reporta una foto faltante y revierte la importación para que puedas corregir la copia.
+5. Para restaurar con PostgreSQL privado, usa un túnel autenticado de la CLI de Railway. `railway connect Postgres --ssh --tunnel-only` abre la conexión local para `pg_restore`. Mantén el respaldo y las credenciales del túnel fuera del repositorio.
+
+[PostgreSQL de Railway](https://docs.railway.com/databases/postgresql) · [Variables entre servicios](https://docs.railway.com/variables) · [Túnel privado para PostgreSQL](https://docs.railway.com/cli/connect)
+
+## Publicar el backend en Railway
+
+1. Crea un servicio para Spring Boot en el mismo entorno que PostgreSQL.
+2. Configura las referencias de PostgreSQL y `LABOR_SECRET` en **Variables**. Asegura `SERVER_ADDRESS=0.0.0.0` y usa el puerto de `PORT`. En una base vacía, añade temporalmente las variables `ADMIN_DNI`, `ADMIN_NAME` y `ADMIN_PASSWORD` de aprovisionamiento. Si solo vas a usar la asistencia laboral, configura `LEGACY_JOBS_ENABLED=false`.
+3. El volumen de PostgreSQL conserva las fichas, fotos comprimidas y PDF emitidos. Las fotos se sirven por la API autenticada. En Railway Free, ese volumen cubre el almacenamiento de la app y de la base.
+4. Despliega Spring Boot. Con un repositorio privado, configura `/backend` como directorio raíz del servicio. Si usas la CLI de Railway, desde la raíz local del proyecto usa `railway link` y `railway up ./backend --path-as-root --service <nombre-del-backend>`. La raíz de la compilación debe contener el `Dockerfile`.
+5. En **Settings → Networking → Public Networking**, pulsa **Generate Domain** y abre `https://<servicio>.up.railway.app/api/salud`. Usa la raíz HTTPS en `PUBLIC_BASE_URL` del backend y en `ASISTENCIA_API_URL` al compilar Android. En el backend también puedes asignar `PUBLIC_BASE_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}` después de crear el dominio.
+6. Compila Android con el dominio público. Los teléfonos llaman a ese backend aunque estén en redes distintas.
+
+```powershell
+Set-Location C:\Android\movil_final
+.\gradlew.bat :app:assembleRelease -PASISTENCIA_API_URL=https://mi-backend.up.railway.app
+```
+
+[Despliegue con la CLI](https://docs.railway.com/cli/deploying) · [Dominios HTTPS](https://docs.railway.com/networking/domains/working-with-domains) · [Límites de volúmenes](https://docs.railway.com/volumes/reference)
+
+## Correo con Resend
+
+1. En **Variables** del backend, guarda la clave de envío de Resend como `RESEND_API_KEY` y configura `MAIL_MODE=resend`. Establece `PUBLIC_BASE_URL` con la URL HTTPS del backend.
+2. Para la primera prueba, configura `MAIL_FROM=onboarding@resend.dev` y usa como destinatario el correo asociado a tu cuenta Resend. El backend puede usar el dominio HTTPS de Railway para el enlace de activación. Para enviar a otros destinatarios, verifica en Resend un dominio remitente cuyo DNS controles y usa una dirección de ese dominio en `MAIL_FROM`.
+3. Emite una invitación desde la ficha de prueba. Verifica el enlace de 24 horas y el PDF adjunto. Para repetir un envío con error, abre **Acceso y carné** y pulsa **Reintentar envío**.
+4. Para activar la consulta de DNI, configura `APISPERU_TOKEN`. El registro manual de nombres permite preparar fichas mientras se configura ese servicio.
+
+[Destinatarios de prueba de Resend](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain) · [Permisos de las claves](https://resend.com/changelog/new-api-key-permissions)
+
+## Pruebas
+
+- Backend `mvn verify`. Para activar las pruebas de integración existentes, indica `QR_TEST_DB_URL`, `QR_TEST_DB_USER` y `QR_TEST_DB_PASSWORD` para un PostgreSQL de pruebas independiente.
+- Android `.\gradlew.bat :app:testDebugUnitTest`. La prueba instrumentada `LaborEmulatorTest` usa una ficha con invitación, un carné generado, una sede y horarios de prueba. Compila los APK con `-PASISTENCIA_EMULATOR_TEST=true` para instalarlos con un identificador separado.
+- La prueba de persistencia de fotos usa `QR_PHOTO_TEST_DB_URL`, `QR_PHOTO_TEST_DB_USER`, `QR_PHOTO_TEST_DB_PASSWORD` y `QR_PHOTO_TEST_STORAGE`. Apunta las pruebas a una base independiente y a una carpeta temporal.

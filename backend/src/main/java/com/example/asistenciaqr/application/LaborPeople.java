@@ -1,0 +1,161 @@
+package com.example.asistenciaqr.application;
+
+import com.example.asistenciaqr.data.JdbcCredentials;
+import com.example.asistenciaqr.data.JdbcWorkers;
+import com.example.asistenciaqr.data.ProfilePhotos;
+import com.example.asistenciaqr.data.WorkerCardPdf;
+import com.example.asistenciaqr.domain.LaborModels.Card;
+import com.example.asistenciaqr.domain.LaborModels.CatalogItem;
+import com.example.asistenciaqr.domain.LaborModels.Draft;
+import com.example.asistenciaqr.domain.LaborModels.Worker;
+import com.example.asistenciaqr.domain.LaborModels.WorkerPage;
+import com.example.asistenciaqr.domain.LaborModels.PhonePrefix;
+import com.example.asistenciaqr.domain.RuleViolation;
+import java.time.Clock;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import static com.example.asistenciaqr.domain.RuleViolation.Kind.*;
+
+@Service
+public class LaborPeople {
+    private final JdbcWorkers workers;
+    private final JdbcCredentials credentials;
+    private final LaborAccess access;
+    private final ProfilePhotos photos;
+    private final WorkerCardPdf pdf;
+    private final Clock clock;
+
+    public LaborPeople(JdbcWorkers workers, JdbcCredentials credentials, LaborAccess access,
+                       ProfilePhotos photos, WorkerCardPdf pdf, Clock clock) {
+        this.workers = workers;
+        this.credentials = credentials;
+        this.access = access;
+        this.photos = photos;
+        this.pdf = pdf;
+        this.clock = clock;
+    }
+
+    public Worker worker(String dni) {
+        return workers.find(dni).orElseThrow(() -> new RuleViolation(NOT_FOUND, "PERSONA_NO_ENCONTRADA",
+                "No se encontró la ficha del trabajador."));
+    }
+
+    public WorkerPage page(String text, int page, int size) {
+        return workers.page(text.strip(), page, size);
+    }
+
+    @Transactional
+    public Worker save(Draft draft, boolean newWorker) {
+        if (draft.fullName().length() > 120) throw invalid("El nombre completo supera 120 caracteres.");
+        if (draft.cargoId() != null && (draft.areaId() == null ||
+                workers.jobs(draft.areaId()).stream().noneMatch(job -> job.id() == draft.cargoId()))) {
+            throw invalid("El cargo debe pertenecer al área seleccionada.");
+        }
+        try {
+            if (newWorker) {
+                workers.create(draft);
+            } else {
+                workers.lock(draft.dni());
+                Worker old = worker(draft.dni());
+                workers.update(draft);
+                if (!Objects.equals(old.correo(), draft.correo())) {
+                    credentials.revokeInvitations(draft.dni(), clock.instant());
+                }
+            }
+        } catch (DataIntegrityViolationException ex) {
+            throw new RuleViolation(CONFLICT, "FICHA_DUPLICADA", "Revisa si el DNI o el código ya está registrado.");
+        }
+        return worker(draft.dni());
+    }
+
+    @Transactional
+    public Worker setActive(String dni, boolean active) {
+        workers.lock(dni);
+        worker(dni);
+        workers.setActive(dni, active);
+        if (!active) {
+            access.revokeSessions(dni);
+            credentials.revokeInvitations(dni, clock.instant());
+            credentials.revokeCard(dni, clock.instant());
+        }
+        return worker(dni);
+    }
+
+    @Transactional
+    public Worker grantReader(String dni, boolean permitted) {
+        workers.lock(dni);
+        worker(dni);
+        workers.grantReader(dni, permitted);
+        return worker(dni);
+    }
+
+    @Transactional
+    public Worker upload(String dni, byte[] bytes, boolean official) {
+        workers.lock(dni);
+        worker(dni);
+        UUID photo = UUID.randomUUID();
+        byte[] jpeg = photos.normalize(bytes);
+        workers.savePhoto(dni, photo, clock.instant(), official, jpeg);
+        return worker(dni);
+    }
+
+    public byte[] photo(String dni, UUID id) {
+        if (!workers.ownsPhoto(dni, id)) {
+            throw new RuleViolation(NOT_FOUND, "FOTO_NO_ENCONTRADA", "La foto no está disponible.");
+        }
+        return workers.photoBytes(id).orElseGet(() -> photos.readLegacy(id));
+    }
+
+    @Transactional
+    public Card issueCard(String dni, boolean replace) {
+        workers.lock(dni);
+        Worker worker = worker(dni);
+        if (!worker.activa()) throw invalid("Activa la ficha antes de emitir el carné.");
+        var current = credentials.activeCard(dni);
+        if (current.isPresent() && !replace) return current.get();
+        if (worker.fotoOficial() == null) throw invalid("Carga una foto oficial antes de emitir el carné.");
+        if (worker.area() == null || worker.cargo() == null) throw invalid("Selecciona el área y cargo del trabajador.");
+        var format = credentials.format();
+        String token = OpaqueTokens.create();
+        UUID id = UUID.randomUUID();
+        byte[] bytes = pdf.render(format, worker, photo(dni, worker.fotoOficial()), LaborAccess.CARNE + token);
+        credentials.revokeCard(dni, clock.instant());
+        credentials.saveCard(id, dni, format.id(), worker.fotoOficial(), OpaqueTokens.digest(token), bytes, clock.instant());
+        return new Card(id, dni, worker.fotoOficial(), bytes, null);
+    }
+
+    @Transactional
+    public void revokeCard(String dni) {
+        workers.lock(dni);
+        worker(dni);
+        credentials.revokeCard(dni, clock.instant());
+    }
+
+    public Card card(String dni) {
+        return credentials.activeCard(dni).orElseThrow(() ->
+                new RuleViolation(NOT_FOUND, "CARNE_NO_ENCONTRADO", "Emite el carné para descargarlo."));
+    }
+
+    public List<CatalogItem> areas() { return workers.areas(); }
+    public List<PhonePrefix> phonePrefixes() { return workers.phonePrefixes(); }
+    public List<CatalogItem> jobs(long area) { return workers.jobs(area); }
+    public CatalogItem addArea(String name) { return addCatalog(name, null); }
+    public CatalogItem addJob(long area, String name) { return addCatalog(name, area); }
+
+    private CatalogItem addCatalog(String name, Long area) {
+        try {
+            return area == null ? workers.addArea(name.strip()) : workers.addJob(area, name.strip());
+        } catch (DataIntegrityViolationException ex) {
+            throw new RuleViolation(CONFLICT, "CATALOGO_INVALIDO", "Revisa que el área exista y que el nombre sea único.");
+        }
+    }
+
+    private static RuleViolation invalid(String message) {
+        return new RuleViolation(INVALID, "FICHA_INVALIDA", message);
+    }
+}

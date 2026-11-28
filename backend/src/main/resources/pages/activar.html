@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Activar cuenta | Asistencia QR</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin:0; color:#102f50; background:#f3f7fc; font:16px/1.5 system-ui,sans-serif }
+  main { max-width:450px; margin:3rem auto 0; padding:1.6rem; }
+  header { color:#1267b0; font-weight:700; }
+  h1 { margin:.9rem 0 .35rem; font-size:1.85rem; line-height:1.2 }
+  p { margin:.5rem 0 1.2rem; }
+  form { display:grid; gap:.75rem; background:white; border:1px solid #d6e3f0; border-radius:12px; padding:1.15rem; }
+  label { font-weight:650 }
+  input { min-height:48px; font:inherit; border:1px solid #9cb5cf; border-radius:8px; padding:.55rem .75rem; }
+  input:focus-visible,button:focus-visible { outline:3px solid #76adf1; outline-offset:2px }
+  button { background:#1474d4; color:white; border:0; border-radius:8px; min-height:48px; font:inherit; font-weight:700; margin-top:.35rem }
+  [hidden] { display:none!important }
+  .error #status,.closed #status { color:#a12629 }
+  .success #status { background:#e8f7ef; border:1px solid #bddcce; border-radius:10px; padding:.9rem }
+</style>
+<script src="/activar.js" defer></script>
+</head>
+<body class="{{state}}">
+<main>
+  <header>Asistencia QR</header>
+  <h1 id="title">Activa tu cuenta</h1>
+  <p id="instructions">Elige una clave de seis dígitos para entrar con tu DNI.</p>
+  <p id="status" role="status">{{message}}</p>
+  <form action="/activar" method="post" hidden>
+    <input type="hidden" name="token" value="{{token}}">
+    <label for="clave">Clave de seis dígitos</label>
+    <input id="clave" name="clave" type="password" inputmode="numeric" autocomplete="new-password" pattern="[0-9]{6}" maxlength="6" required>
+    <label for="confirmar">Confirma tu clave</label>
+    <input id="confirmar" name="confirmar" type="password" inputmode="numeric" autocomplete="new-password" pattern="[0-9]{6}" maxlength="6" required>
+    <button type="submit">Generar clave</button>
+  </form>
+</main>
+</body>
+</html>
