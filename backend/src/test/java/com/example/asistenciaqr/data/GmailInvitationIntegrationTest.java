@@ -55,7 +55,7 @@ class GmailInvitationIntegrationTest {
     private static final String SENDER = "asistencia@example.test";
     private static final String RECIPIENT = "trabajador@example.test";
     private static final String BASE_URL = "https://asistencia.example.test";
-    private static final String APK_RELEASE_URL = "https://descargas.example.test/asistencia/release";
+    private static final String LATEST_APK_URL = "https://github.com/alexisgg11/movil_asistencia/releases/latest/download/AsistenciaQR.apk";
 
     @Autowired LaborPeople people;
     @Autowired LaborInvitations invitations;
@@ -69,7 +69,6 @@ class GmailInvitationIntegrationTest {
         properties.add("spring.datasource.password", () -> System.getenv("QR_GMAIL_TEST_DB_PASSWORD"));
         properties.add("MAIL_MODE", () -> "gmail");
         properties.add("PUBLIC_BASE_URL", () -> BASE_URL);
-        properties.add("APK_RELEASE_URL", () -> APK_RELEASE_URL);
         properties.add("LABOR_SECRET", () -> Base64.getEncoder().encodeToString(new byte[32]));
     }
 
@@ -124,7 +123,7 @@ class GmailInvitationIntegrationTest {
         var parts = (MimeMultipart) message.getContent();
         assertThat(parts.getCount()).isEqualTo(2);
         String body = (String) parts.getBodyPart(0).getContent();
-        assertThat(body).contains("vence 24 horas", "Descarga Asistencia QR para Android.", APK_RELEASE_URL);
+        assertThat(body).contains("vence 24 horas", "Descarga Asistencia QR para Android.", LATEST_APK_URL);
         String link = body.lines().filter(line -> line.startsWith(BASE_URL + "/activar#")).findFirst().orElseThrow();
         var card = parts.getBodyPart(1);
         assertThat(card.getFileName()).isEqualTo("carne-de-trabajador.pdf");
