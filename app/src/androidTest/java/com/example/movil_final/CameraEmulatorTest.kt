@@ -54,8 +54,8 @@ class CameraEmulatorTest {
         }
         present("CELULAR", image)
         ActivityScenario.launch(MainActivity::class.java).use {
-            waitText("Acceso del puesto")
-            ui.onNodeWithText("Acceso del puesto").performClick()
+            waitDescription("Acceso del puesto")
+            ui.onNodeWithContentDescription("Acceso del puesto").performClick()
             ui.onAllNodes(hasSetTextAction())[0].performTextInput(adminDni)
             ui.onAllNodes(hasSetTextAction())[1].performTextInput(adminPassword)
             ui.onNodeWithText("Ingresar al puesto").performClick()
@@ -131,8 +131,8 @@ class CameraEmulatorTest {
     fun approvedScreens() {
         assumeTrue(args.getString("runVisual") == "true")
         ActivityScenario.launch(MainActivity::class.java).use { activity ->
-            waitText("Acceso del puesto")
-            ui.onNodeWithText("Acceso del puesto").performClick()
+            waitDescription("Acceso del puesto")
+            ui.onNodeWithContentDescription("Acceso del puesto").performClick()
             ui.onAllNodes(hasSetTextAction())[0].performTextInput(requireNotNull(args.getString("adminDni")))
             ui.onAllNodes(hasSetTextAction())[1].performTextInput(requireNotNull(args.getString("adminPassword")))
             ui.onNodeWithText("Ingresar al puesto").performClick()

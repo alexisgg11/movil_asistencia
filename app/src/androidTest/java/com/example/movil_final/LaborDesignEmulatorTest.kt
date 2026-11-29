@@ -55,7 +55,7 @@ class LaborDesignEmulatorTest {
             try {
                 waitText("Inicia sesión")
                 screenshot("01-inicio")
-                click("Acceso del puesto")
+                ui.onNodeWithContentDescription("Acceso del puesto").performClick()
                 setField("DNI", dni)
                 ui.onAllNodes(hasSetTextAction())[1].performTextInput(password)
                 click("Ingresar al puesto")
@@ -315,7 +315,7 @@ class LaborDesignEmulatorTest {
 
             ActivityScenario.launch(MainActivity::class.java).use {
                 waitText("Inicia sesión")
-                click("Acceso del puesto")
+                ui.onNodeWithContentDescription("Acceso del puesto").performClick()
                 setField("DNI", dni)
                 ui.onAllNodes(hasSetTextAction())[1].performTextInput(password)
                 click("Ingresar al puesto")

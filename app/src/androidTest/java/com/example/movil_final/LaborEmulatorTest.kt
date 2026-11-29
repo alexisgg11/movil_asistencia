@@ -74,8 +74,8 @@ class LaborEmulatorTest {
             waitForText("Inicia sesión")
         }
         ActivityScenario.launch(MainActivity::class.java).use { activity ->
-            waitForText("Acceso del puesto")
-            ui.onNodeWithText("Acceso del puesto").performClick()
+            waitForDescription("Acceso del puesto")
+            ui.onNodeWithContentDescription("Acceso del puesto").performClick()
             ui.onAllNodes(hasSetTextAction())[0].performTextInput(adminDni)
             ui.onAllNodes(hasSetTextAction())[1].performTextInput(password)
             ui.onNodeWithText("Ingresar al puesto").performClick()

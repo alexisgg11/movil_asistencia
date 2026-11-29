@@ -101,7 +101,7 @@ public class LaborInvitations {
         String error = null;
         try {
             String link = settings.activationUrl(settings.open(job.tokenProtegido()));
-            transport.send(new InvitationEmail(id, job.correo(), link, job.pdf()));
+            transport.send(new InvitationEmail(id, job.correo(), link, settings.apkReleaseUrl(), job.pdf()));
         } catch (DeliveryFailure ex) {
             error = ex.getMessage();
             log.warn("No se completó el envío de la invitación {}. Estado de {}: {}", id, transport.name(), ex.status());

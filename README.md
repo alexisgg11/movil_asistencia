@@ -88,8 +88,9 @@ Gmail envía las invitaciones por HTTPS desde la cuenta autorizada. El enlace de
 | `GMAIL_REFRESH_TOKEN` | Refresh token obtenido con el cliente |
 | `MAIL_MODE` | `gmail` |
 | `PUBLIC_BASE_URL` | URL pública HTTPS del backend |
+| `APK_RELEASE_URL` | URL pública de descarga incluida en la invitación. Por defecto abre la última publicación de GitHub. |
 
-4. Desde **Acceso y carné**, emite una invitación a un correo de prueba que puedas revisar. Comprueba el enlace de activación y el PDF adjunto, y revisa el estado que muestra la app.
+4. Desde **Acceso y carné**, emite una invitación a un correo de prueba que puedas revisar. Comprueba el enlace de activación, el de descarga para Android y el PDF adjunto.
 
 [Modo Personal de Google Cloud](https://console.cloud.google.com/auth/overview/personal) · [Habilitar Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com) · [OAuth Playground](https://developers.google.com/oauthplayground/) · [Variables de Railway](https://docs.railway.com/variables)
 

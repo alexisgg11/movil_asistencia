@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -168,39 +169,54 @@ private fun LaborNavigation(account: LaborSession, current: LaborTab, enabled: B
 private fun LaborLogin(state: LaborState, submit: (String, String) -> Unit) {
     val remembered = state.remembered
     var dni by rememberSaveable { mutableStateOf("") }
-    var legacy by rememberSaveable { mutableStateOf(false) }
+    var usePassword by rememberSaveable { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     val owner = remembered?.dni ?: dni
-    Column(
+    val passwordMode = remembered == null && usePassword
+    val focus = LocalFocusManager.current
+    BoxWithConstraints(
         Modifier.fillMaxSize().background(
             Brush.verticalGradient(0f to Color(0xFFF4F7FB), .45f to Color.White)
-        ).systemBarsPadding().imePadding().verticalScroll(rememberScrollState())
-            .padding(start = 24.dp, end = 24.dp, top = if (remembered != null) 19.dp else 24.dp, bottom = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(if (remembered != null) 9.dp else 12.dp)
+        ).systemBarsPadding().imePadding()
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            LaborBrand()
-            Text("Asistencia QR", style = MaterialTheme.typography.titleSmall, color = DeepBlue)
-        }
-        if (remembered == null) {
-            Text("Inicia sesión", style = MaterialTheme.typography.headlineMedium, color = DeepBlue)
-            LaborField("DNI", dni, { dni = it.filter { digit -> digit in '0'..'9' }.take(8) },
-                enabled = !state.busy, keyboard = KeyboardType.Number)
-        } else {
-            PersonalQrCard(state.qr, state.qrError)
-        }
-        state.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        if (legacy && remembered == null) {
-            LaborField("Contraseña", password, { password = it.take(128) }, enabled = !state.busy,
-                keyboard = KeyboardType.Password, transformation = PasswordVisualTransformation())
-            PrimaryAction("Ingresar al puesto", { submit(owner, password) }, Modifier.fillMaxWidth(),
-                enabled = owner.length == 8 && password.isNotBlank() && !state.busy)
-        } else {
-            PinBoard(state.pinAttempt, owner.length == 8 && !state.busy) { submit(owner, it) }
-        }
-        if (remembered == null) {
-            TextButton(onClick = { legacy = !legacy; password = "" }, enabled = !state.busy) {
-                Text(if (legacy) "Usar clave de seis dígitos" else "Acceso del puesto")
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)
+                .padding(start = 24.dp, end = 24.dp, top = if (remembered != null) 19.dp else 24.dp, bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(if (remembered != null) 9.dp else 12.dp)
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                LaborBrand()
+                Text("Asistencia QR", style = MaterialTheme.typography.titleSmall, color = DeepBlue)
+            }
+            if (remembered == null) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Inicia sesión", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, color = DeepBlue)
+                    IconButton(
+                        onClick = {
+                            focus.clearFocus()
+                            usePassword = !usePassword
+                            password = ""
+                        },
+                        enabled = !state.busy,
+                        colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.primary)
+                    ) {
+                        AppIcon(Symbol.Exchange, description = if (passwordMode) "Usar clave de seis dígitos" else "Acceso del puesto")
+                    }
+                }
+                LaborField("DNI", dni, { dni = it.filter { digit -> digit in '0'..'9' }.take(8) },
+                    enabled = !state.busy, keyboard = KeyboardType.Number)
+            } else {
+                PersonalQrCard(state.qr, state.qrError)
+            }
+            state.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (passwordMode) {
+                LaborField("Contraseña", password, { password = it.take(128) }, enabled = !state.busy,
+                    keyboard = KeyboardType.Password, transformation = PasswordVisualTransformation())
+                PrimaryAction("Ingresar al puesto", { submit(owner, password) }, Modifier.fillMaxWidth(),
+                    enabled = owner.length == 8 && password.isNotBlank() && !state.busy)
+            } else {
+                Spacer(Modifier.weight(1f))
+                PinBoard(state.pinAttempt, owner.length == 8 && !state.busy) { submit(owner, it) }
             }
         }
     }
