@@ -64,7 +64,8 @@ fun PrimaryAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
 
 @Composable
 fun SecondaryAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
-                    enabled: Boolean = true, icon: Symbol? = null) {
+                    enabled: Boolean = true, icon: Symbol? = null,
+                    contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
     OutlinedButton(onClick, modifier.heightIn(min = 44.dp), enabled, shape = RoundedCornerShape(8.dp),
         border = BorderStroke(1.dp, if (icon != null && enabled) Color(0xFFC6D8EB) else MaterialTheme.colorScheme.outlineVariant),
         colors = ButtonDefaults.outlinedButtonColors(
@@ -72,7 +73,7 @@ fun SecondaryAction(text: String, onClick: () -> Unit, modifier: Modifier = Modi
             contentColor = if (icon != null) MaterialTheme.colorScheme.secondary else DeepBlue,
             disabledContentColor = MutedBlue.copy(alpha = .6f)
         ),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
+        contentPadding = contentPadding) {
         icon?.let {
             AppIcon(it, Modifier.size(17.dp))
             Spacer(Modifier.width(7.dp))

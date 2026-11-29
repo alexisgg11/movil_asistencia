@@ -4,7 +4,51 @@ Aplicación Android en Kotlin y API Spring Boot con PostgreSQL. Android usa una 
 
 ## Instalar el APK
 
-Abre el APK firmado en un teléfono Android e inicia sesión con una cuenta habilitada. El APK ya incluye la configuración pública de conexión a Railway.
+Descarga el APK firmado, ábrelo en Android e inicia sesión con una cuenta habilitada. El archivo ya incluye la URL pública de Railway. Si tienes una versión anterior, instala el nuevo APK sobre esa instalación para actualizar. [Descargar la última versión para Android](https://github.com/alexisgg11/movil_asistencia/releases/latest/download/AsistenciaQR.apk)
+
+## Stack
+
+| Capa | Tecnología | Para qué se usa |
+| --- | --- | --- |
+| App Android | Kotlin y corutinas | Implementan la lógica de la app y ejecutan las peticiones fuera del hilo de interfaz. |
+| Interfaz | Jetpack Compose, Material 3, Activity Compose y Compose Canvas | Construyen las pantallas, los controles y las gráficas del panel. |
+| Estado y ciclo de vida | AndroidX Core KTX, Lifecycle, ViewModel y StateFlow | Mantienen el estado de la UI y sincronizan las peticiones con el ciclo de vida de la pantalla. |
+| HTTP y JSON en Android | `HttpURLConnection` y `org.json` | Envían peticiones HTTPS a Spring Boot y convierten las respuestas en modelos de la app. |
+| Escaneo QR | CameraX y ZXing | CameraX entrega los cuadros de la cámara. ZXing lee los códigos en Android y genera el QR fijo del carné en Java. |
+| Ubicación y mapa | Android LocationManager, AndroidX WebKit, Leaflet y OpenStreetMap | Sitúan el puesto, dibujan el radio de la sede y cargan las teselas del mapa. |
+| Sesión local | SharedPreferences y Android Keystore | Guardan de forma cifrada el vínculo que permite mostrar el QR personal al volver a abrir la app. |
+| Compilación Android | Android Studio, Gradle Wrapper, Android Gradle Plugin y Android SDK | Sincronizan dependencias, compilan la app y preparan las variantes de ejecución y prueba. El catálogo está en `gradle/libs.versions.toml`. |
+| Compatibilidad Android | `desugar_jdk_libs` | Permite usar API de Java, como `java.time`, en versiones de Android compatibles con la app. |
+| Backend | Java 17, Spring Boot y Maven | Compilan, empaquetan y ejecutan la API y los servicios de asistencia. |
+| API REST | Spring MVC, Bean Validation y Jackson | Definen las rutas, comprueban las entradas y serializan las respuestas JSON. |
+| Datos | Spring JDBC, HikariCP y controlador PostgreSQL JDBC | Ejecutan consultas y transacciones con un grupo de conexiones reutilizables. |
+| Base de datos y migraciones | PostgreSQL y Flyway | PostgreSQL guarda fichas, horarios, roles, marcaciones, fotos y PDF de carnés. Flyway aplica las migraciones SQL al iniciar. |
+| Documentos | Apache PDFBox y Apache POI | PDFBox genera carnés, horarios y reportes PDF. POI genera reportes y exportaciones XLSX. |
+| Activación web | HTML, CSS y JavaScript | Presentan el formulario que abre el trabajador desde el navegador para elegir su clave de seis dígitos. |
+| Correo | Gmail API, OAuth 2.0 y Jakarta Mail | Autorizan el envío desde Gmail y construyen el mensaje MIME con el enlace de activación, la descarga del APK y el carné adjunto. |
+| Correo alternativo | Resend API | Ofrece otro proveedor mediante `MAIL_MODE=resend`. |
+| Consulta de identidad | APISPERU, mediante Spring RestClient | Busca los nombres y apellidos por DNI desde el backend cuando se configura `APISPERU_TOKEN`. |
+| Despliegue | Docker y Railway | Docker empaqueta el backend. Railway publica la API por HTTPS y la conecta a PostgreSQL por la red privada. |
+| Pruebas | JUnit, AndroidX Test, Compose UI Test, Espresso, Spring Boot Test, AssertJ y Awaitility | Cubren la lógica, la interfaz en el emulador y los recorridos que escriben o leen PostgreSQL. |
+| Distribución | Git, GitHub, GitHub Releases, ADB, `zipalign` y `apksigner` | Git y GitHub gestionan las ramas y PR. Las herramientas de Android alinean, firman, verifican e instalan el APK. Releases ofrece la descarga pública. |
+
+## Recorrido de una petición
+
+~~~mermaid
+flowchart TD
+    A["Pantalla Android · Jetpack Compose"] --> B["LaborViewModel"]
+    B -->|"Llama al repositorio"| C["HttpLaborRepository · ApiTransport"]
+    C -->|"Petición HTTPS con JSON o formulario"| D["LaborController · Spring MVC"]
+    D -->|"Valida entrada, sesión y permisos"| E["Servicios de aplicación"]
+    E -->|"Lee o escribe mediante JDBC"| F[("PostgreSQL")]
+    F -->|"Devuelve los datos de la operación"| E
+    E -->|"Entrega el resultado de negocio"| G["Respuesta HTTP con JSON, PDF o XLSX"]
+    G --> H["Android · actualiza la pantalla o guarda el archivo"]
+~~~
+
+En una marcación, CameraX captura el QR, ZXing lo decodifica y la app envía el código y la ubicación del puesto. El backend valida la sede, el horario y la vigencia del QR. Con el QR de un carné, el puesto muestra la foto y envía la confirmación antes de que el backend guarde la asistencia. La pantalla recibe la marcación registrada en PostgreSQL.
+
+En una invitación, el administrador inicia el envío desde **Personas**. El backend guarda la invitación con vigencia de 24 horas y prepara el carné PDF. Gmail entrega el enlace que lleva al formulario web y la descarga de Android. El trabajador confirma su clave en el navegador y el servidor activa el acceso en PostgreSQL. El enlace del APK redirige al archivo `AsistenciaQR.apk` del Release más reciente. [Enlaces a Releases en GitHub](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases)
 
 ## Probar la app en Android Studio
 
@@ -14,7 +58,7 @@ Abre el APK firmado en un teléfono Android e inicia sesión con una cuenta habi
 
 Con acceso a Internet, la app se conecta por HTTPS a Railway desde cualquier red. La configuración pública está en `config/android-public.env`, de modo que **Run** funciona al abrir una copia del proyecto. [Backend de Asistencia QR](https://movil.up.railway.app/api/salud)
 
-Gradle lee `ASISTENCIA_API_URL` durante la compilación. Tiene prioridad el parámetro `-P`, seguido de la variable de entorno, el archivo `.env` de la raíz y la configuración pública. El APK solo incorpora la URL elegida. Las credenciales de PostgreSQL y Resend corresponden al backend.
+Gradle lee `ASISTENCIA_API_URL` durante la compilación. Tiene prioridad el parámetro `-P`, seguido de la variable de entorno, el archivo `.env` de la raíz y la configuración pública. El APK solo incorpora la URL elegida. Las credenciales de PostgreSQL, correo y APISPERU se configuran en el backend.
 
 ## Desarrollo con un backend local
 
@@ -66,8 +110,8 @@ DB_POOL_IDLE=0
 
 1. Crea un servicio para Spring Boot en el mismo entorno que PostgreSQL.
 2. Configura las referencias de PostgreSQL y `LABOR_SECRET` en **Variables**. Asegura `SERVER_ADDRESS=0.0.0.0` y usa el puerto de `PORT`. En una base vacía, añade temporalmente las variables `ADMIN_DNI`, `ADMIN_NAME` y `ADMIN_PASSWORD` de aprovisionamiento. Si solo vas a usar la asistencia laboral, configura `LEGACY_JOBS_ENABLED=false`.
-3. El volumen de PostgreSQL conserva las fichas, fotos comprimidas y PDF emitidos. Las fotos se sirven por la API autenticada. En Railway Free, ese volumen cubre el almacenamiento de la app y de la base.
-4. Despliega Spring Boot. Con un repositorio privado, configura `/backend` como directorio raíz del servicio. Si usas la CLI de Railway, desde la raíz local del proyecto usa `railway link` y `railway up ./backend --path-as-root --service <nombre-del-backend>`. La raíz de la compilación debe contener el `Dockerfile`.
+3. El volumen de PostgreSQL conserva las fichas, fotos comprimidas y PDF emitidos. Las fotos se sirven por la API autenticada.
+4. Despliega Spring Boot. Configura `/backend` como directorio raíz del servicio. Si usas la CLI de Railway, desde la raíz local del proyecto usa `railway link` y `railway up ./backend --path-as-root --service <nombre-del-backend>`. La raíz de la compilación debe contener el `Dockerfile`.
 5. En **Settings → Networking → Public Networking**, pulsa **Generate Domain** y abre `https://<servicio>.up.railway.app/api/salud`. Si cambias el dominio, actualiza `PUBLIC_BASE_URL` en Railway y `ASISTENCIA_API_URL` para la siguiente compilación de Android. En el backend también puedes asignar `PUBLIC_BASE_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}` después de crear el dominio.
 
 [Despliegue con la CLI](https://docs.railway.com/cli/deploying) · [Dominios HTTPS](https://docs.railway.com/networking/domains/working-with-domains) · [Límites de volúmenes](https://docs.railway.com/volumes/reference)
@@ -88,7 +132,7 @@ Gmail envía las invitaciones por HTTPS desde la cuenta autorizada. El enlace de
 | `GMAIL_REFRESH_TOKEN` | Refresh token obtenido con el cliente |
 | `MAIL_MODE` | `gmail` |
 | `PUBLIC_BASE_URL` | URL pública HTTPS del backend |
-| `APK_RELEASE_URL` | URL pública de descarga incluida en la invitación. Por defecto abre la última publicación de GitHub. |
+| `APK_RELEASE_URL` | URL HTTPS opcional. El valor por defecto descarga `AsistenciaQR.apk` del Release más reciente. Si eliges otro destino, usa una URL estable que también siga la última publicación. |
 
 4. Desde **Acceso y carné**, emite una invitación a un correo de prueba que puedas revisar. Comprueba el enlace de activación, el de descarga para Android y el PDF adjunto.
 
@@ -120,6 +164,6 @@ Para activar la consulta de DNI, configura `APISPERU_TOKEN` en Railway. El formu
 
 ## Versiones de Android
 
-- Usa `mayor.menor.parche` en `versionName`. Sube el parche para correcciones, la versión menor para funciones compatibles y la mayor para cambios incompatibles.
-- Incrementa `versionCode` en cada publicación. Firma cada APK con la misma clave de distribución para que pueda actualizar las instalaciones existentes.
-- Integra el cambio de versión por pull request y compila el APK firmado desde ese commit de `main`. Etiqueta ese commit con la versión, por ejemplo `v1.0.1`, y adjunta el APK al release de la misma etiqueta.
+- Usa un `versionName` visible, como `1.2` o `1.2.1`, e incrementa `versionCode` en cada publicación. Firma con la misma clave de distribución para actualizar las instalaciones existentes.
+- Integra el cambio de versión por PR. Etiqueta en GitHub el commit integrado que corresponde al APK verificado, por ejemplo `v1.2`.
+- Adjunta el APK firmado como `AsistenciaQR.apk` y marca el Release como el más reciente. Conserva ese nombre de archivo en las siguientes versiones para que el mismo enlace de las invitaciones siga descargando el APK vigente.

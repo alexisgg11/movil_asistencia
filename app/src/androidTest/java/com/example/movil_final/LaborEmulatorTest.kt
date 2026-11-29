@@ -16,11 +16,13 @@ import com.example.movil_final.data.HttpLaborRepository
 import com.example.movil_final.data.QrCodec
 import com.example.movil_final.data.StationLocation
 import com.example.movil_final.domain.AttendanceFailure
+import com.example.movil_final.domain.PunchLocation
 import com.example.movil_final.domain.RangeFilter
 import com.example.movil_final.ui.LaborViewModel
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
@@ -113,6 +115,97 @@ class LaborEmulatorTest {
             val mobileMark = runBlocking { data.history(administrator, RangeFilter(today, dni = employeeDni)) }
             assertEquals("CELULAR", mobileMark.rows.single().entry?.source)
         }
+    }
+
+    @Test
+    fun confirmsCardReplacementAndRejectsRevokedCodes() {
+        assumeTrue("Ejecutar con una ficha y un carné en la base local de prueba.", args.getString("runCardReplacement") == "true")
+        val api = HttpLaborRepository(requireNotNull(args.getString("api")))
+        val adminDni = requireNotNull(args.getString("adminDni"))
+        val password = requireNotNull(args.getString("adminPassword"))
+        val dni = requireNotNull(args.getString("cardDni"))
+        val workerName = requireNotNull(args.getString("workerName"))
+        val workerJob = requireNotNull(args.getString("workerJob"))
+        val workerArea = requireNotNull(args.getString("workerArea"))
+        val admin = runBlocking { api.login(adminDni, password, null) }
+
+        try {
+            val policy = runBlocking { requireNotNull(api.policy(admin)) }
+            val location = PunchLocation(policy.latitude, policy.longitude, 5f)
+            val originalPdf = runBlocking { api.cardPdf(admin, dni) }
+            val originalQr = decodeCard(originalPdf)
+            ActivityScenario.launch(MainActivity::class.java).use {
+                waitForDescription("Acceso del puesto")
+                ui.onNodeWithContentDescription("Acceso del puesto").performClick()
+                ui.onAllNodes(hasSetTextAction())[0].performTextInput(adminDni)
+                ui.onAllNodes(hasSetTextAction())[1].performTextInput(password)
+                ui.onNodeWithText("Ingresar al puesto").performClick()
+                waitForText("Marcar asistencia")
+                ui.onNodeWithText("Personas").performClick()
+                waitForText(workerName)
+                ui.onNodeWithText(workerJob).assertIsDisplayed()
+                ui.onAllNodesWithText(workerArea).assertCountEquals(0)
+                ui.onNodeWithText(workerName).performClick()
+                ui.onNode(hasText("Acceso y carné") and hasClickAction()).performScrollTo().performClick()
+                waitForText("Carné QR")
+
+                val pdf = ui.onNodeWithContentDescription("Descargar PDF").performScrollTo()
+                val revoke = ui.onNodeWithText("Revocar")
+                val replace = ui.onNodeWithText("Reemitir")
+                val pdfBounds = pdf.assertIsDisplayed().getUnclippedBoundsInRoot()
+                val revokeBounds = revoke.assertIsDisplayed().getUnclippedBoundsInRoot()
+                val replaceBounds = replace.assertIsDisplayed().getUnclippedBoundsInRoot()
+                assertEquals(pdfBounds.top, revokeBounds.top)
+                assertEquals(revokeBounds.top, replaceBounds.top)
+                assertTrue(pdfBounds.right < revokeBounds.left && revokeBounds.right < replaceBounds.left)
+
+                replace.performClick()
+                val confirmTitle = "¿Reemitir el carné?"
+                waitForText(confirmTitle)
+                ui.onNodeWithText("El QR anterior dejará de funcionar", substring = true).assertIsDisplayed()
+                val confirmation = hasAnyAncestor(isDialog() and hasAnyDescendant(hasText(confirmTitle)))
+                ui.onNode(hasText("Cancelar") and confirmation).performClick()
+                assertArrayEquals(originalPdf, runBlocking { api.cardPdf(admin, dni) })
+
+                val pending = runBlocking {
+                    requireNotNull(api.scan(admin, originalQr, UUID.randomUUID(), location).pending)
+                }
+                replace.performClick()
+                ui.onNodeWithText("Reemitir carné").performClick()
+                ui.waitUntil(timeoutMillis = 20_000) {
+                    ui.onAllNodesWithText(confirmTitle).fetchSemanticsNodes().isEmpty()
+                }
+                val newQr = decodeCard(runBlocking { api.cardPdf(admin, dni) })
+                assertNotEquals(originalQr, newQr)
+                assertLaborFailure("QR_INVALIDO") { api.scan(admin, originalQr, UUID.randomUUID(), location) }
+                assertLaborFailure("CONFIRMACION_VENCIDA") {
+                    api.confirm(admin, pending.token, UUID.randomUUID(), location)
+                }
+
+                val replacement = runBlocking {
+                    val verified = requireNotNull(api.scan(admin, newQr, UUID.randomUUID(), location).pending)
+                    api.confirm(admin, verified.token, UUID.randomUUID(), location)
+                }
+                assertEquals("CARNE", replacement.source)
+                val history = runBlocking { api.history(admin, RangeFilter(replacement.date, dni = dni)) }
+                assertEquals(replacement, history.rows.single().entry)
+
+                revoke.performClick()
+                waitForText("¿Revocar el carné?")
+                ui.onNodeWithText("Revocar carné").performClick()
+                waitForText("Por emitir")
+                assertLaborFailure("QR_INVALIDO") { api.scan(admin, newQr, UUID.randomUUID(), location) }
+                assertLaborFailure("CARNE_NO_ENCONTRADO") { api.cardPdf(admin, dni) }
+            }
+        } finally {
+            runBlocking { api.logout(admin) }
+        }
+    }
+
+    private fun assertLaborFailure(code: String, action: suspend () -> Unit) {
+        val error = runCatching { runBlocking { action() } }.exceptionOrNull()
+        assertTrue("El backend debe rechazar la operación con $code. Resultado: $error", error is AttendanceFailure)
+        assertEquals(code, (error as AttendanceFailure).code)
     }
 
     private fun capture(name: String) {

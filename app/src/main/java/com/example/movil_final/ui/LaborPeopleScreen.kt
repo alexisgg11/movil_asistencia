@@ -17,6 +17,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -74,10 +76,9 @@ internal fun LaborPeopleScreen(state: LaborState, model: LaborViewModel, save: S
                         horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                         val (background, foreground) = directoryAvatars[Math.floorMod(worker.form.dni.hashCode(), directoryAvatars.size)]
                         LaborAvatar(workerPhoto(worker, model), worker.name, 44, background, foreground)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(worker.name, fontSize = 15.sp, fontWeight = FontWeight(650), color = DeepBlue)
-                            worker.job?.let { Text(it, color = MutedBlue, style = MaterialTheme.typography.bodySmall) }
-                            worker.area?.let { Text(it, color = MutedBlue, style = MaterialTheme.typography.bodySmall) }
+                            worker.job?.let { DirectoryLabel(Symbol.Briefcase, it) }
                         }
                         Text(if (worker.active) "Activa" else "Inactiva", style = MaterialTheme.typography.labelSmall,
                             color = if (worker.active) SuccessGreen else MutedBlue, fontWeight = FontWeight.SemiBold)
@@ -103,6 +104,14 @@ internal fun LaborPeopleScreen(state: LaborState, model: LaborViewModel, save: S
         }
     }
     if (config) StationSettings(state, model) { config = false }
+}
+
+@Composable
+private fun DirectoryLabel(icon: Symbol, value: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        AppIcon(icon, Modifier.size(14.dp), MaterialTheme.colorScheme.secondary)
+        Text(value, color = MutedBlue, style = MaterialTheme.typography.bodySmall)
+    }
 }
 
 @Composable
@@ -234,12 +243,17 @@ internal fun LaborProfileScreen(state: LaborState, model: LaborViewModel, save: 
     }
 }
 
+private enum class CardChange(val label: String, val warning: String) {
+    Revoke("Revocar", "El QR de este carné dejará de funcionar para marcar asistencia."),
+    Replace("Reemitir", "El QR anterior dejará de funcionar para marcar asistencia. Se generará un carné con un QR nuevo.")
+}
+
 @Composable
 private fun CardManager(worker: WorkerRecord, state: LaborState, model: LaborViewModel, save: SaveDocument,
                         close: () -> Unit, update: (WorkerRecord) -> Unit) {
     val context = LocalContext.current
     var delivery by remember { mutableStateOf<DeliveryStatus?>(null) }
-    var revoke by remember { mutableStateOf(false) }
+    var pendingChange by remember(worker.form.dni) { mutableStateOf<CardChange?>(null) }
     val picture = workerPhoto(worker, model)
     LaborDialog("Acceso y carné", close, busy = state.busy, message = state.message, actions = {
         SecondaryAction("Cancelar", close, enabled = !state.busy)
@@ -272,19 +286,26 @@ private fun CardManager(worker: WorkerRecord, state: LaborState, model: LaborVie
             Text("Se adjuntará el carné en PDF junto con el enlace de activación.", color = MutedBlue,
                 style = MaterialTheme.typography.bodyMedium)
         }
-        if (worker.card) {
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                OutlinedButton(onClick = {
-                    model.withAccount({ cardPdf(it, worker.form.dni) }) {
-                        save(DocumentFile("carne-${worker.form.dni}.pdf", PDF, it))
-                    }
-                }, enabled = !state.busy) { Text("Descargar PDF") }
-                TextButton(onClick = { revoke = true }, enabled = !state.busy) { Text("Revocar") }
-            }
-        }
-        TextButton(onClick = { model.withAccount({ card(it, worker, worker.card) }, update) },
-            enabled = !state.busy && worker.active && worker.officialPhoto != null) {
-            Text(if (worker.card) "Reemitir carné" else "Emitir carné")
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val padding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
+            val hasCard = worker.card && !state.busy
+            SecondaryAction("PDF", {
+                model.withAccount({ cardPdf(it, worker.form.dni) }) {
+                    save(DocumentFile("carne-${worker.form.dni}.pdf", PDF, it))
+                }
+            }, Modifier.weight(.8f).semantics { contentDescription = "Descargar PDF" },
+                enabled = hasCard, icon = Symbol.Download, contentPadding = padding)
+            SecondaryAction("Revocar", { pendingChange = CardChange.Revoke }, Modifier.weight(1.1f),
+                enabled = hasCard, icon = Symbol.Lock, contentPadding = padding)
+            SecondaryAction(if (worker.card) "Reemitir" else "Emitir", {
+                if (worker.card) pendingChange = CardChange.Replace
+                else model.withAccount({ card(it, worker, false) }, update)
+            }, Modifier.weight(1.1f), enabled = !state.busy && worker.active && worker.officialPhoto != null,
+                icon = Symbol.Exchange, contentPadding = padding)
         }
         delivery?.let { result ->
             Text(when (result.status) {
@@ -303,11 +324,25 @@ private fun CardManager(worker: WorkerRecord, state: LaborState, model: LaborVie
             }
         }
     }
-    if (revoke) AlertDialog(onDismissRequest = { revoke = false }, title = { Text("Revocar carné") },
-        text = { Text("El carné dejará de servir para marcar asistencia.") },
-        confirmButton = { Button(onClick = {
-            model.withAccount({ revokeCard(it, worker) }) { update(it); revoke = false }
-        }) { Text("Revocar") } }, dismissButton = { TextButton({ revoke = false }) { Text("Cancelar") } })
+    pendingChange?.let { change ->
+        val dismiss = { if (!state.busy) pendingChange = null }
+        LaborDialog("¿${change.label} el carné?", dismiss, busy = state.busy, message = state.message, actions = {
+            SecondaryAction("Cancelar", dismiss, enabled = !state.busy)
+            PrimaryAction("${change.label} carné", {
+                model.withAccount({
+                    when (change) {
+                        CardChange.Revoke -> revokeCard(it, worker)
+                        CardChange.Replace -> card(it, worker, true)
+                    }
+                }) { result ->
+                    update(result)
+                    pendingChange = null
+                }
+            }, enabled = !state.busy)
+        }) {
+            Text(change.warning, color = MutedBlue, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
 }
 
 @Composable
