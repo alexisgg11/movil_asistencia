@@ -21,21 +21,37 @@ public class LaborSettings {
     private final String secret;
     private final String base;
     private final String mode;
+    private final String apkRelease;
     private final SecureRandom random = new SecureRandom();
 
     public LaborSettings(@Value("${LABOR_SECRET:}") String secret,
                          @Value("${PUBLIC_BASE_URL:}") String base,
-                         @Value("${MAIL_MODE:disabled}") String mode) {
+                         @Value("${MAIL_MODE:disabled}") String mode,
+                         @Value("${asistencia.apk-release-url}") String apkRelease) {
         this.secret = secret;
         this.base = base.strip().replaceAll("/+$", "");
         this.mode = mode;
+        this.apkRelease = apkRelease.strip();
     }
 
     boolean preview() { return mode.equals("preview"); }
 
     void validateDelivery() {
         activationUrl(OpaqueTokens.create());
+        apkReleaseUrl();
         key();
+    }
+
+    String apkReleaseUrl() {
+        try {
+            URI url = URI.create(apkRelease);
+            if (!"https".equalsIgnoreCase(url.getScheme()) || url.getHost() == null || url.getRawUserInfo() != null) {
+                throw unavailable("Configura una URL HTTPS válida para descargar la app.");
+            }
+            return url.toASCIIString();
+        } catch (IllegalArgumentException ex) {
+            throw unavailable("Configura una URL HTTPS válida para descargar la app.");
+        }
     }
 
     String activationUrl(String token) {

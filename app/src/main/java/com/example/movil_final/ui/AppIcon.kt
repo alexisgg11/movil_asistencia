@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 enum class Symbol {
     Qr, Panel, People, Clock, Calendar, Refresh, Left, Right, Down, Plus, Download, Check, Close,
     Logout, Search, Edit, Entry, Exit, Home, Pin, Settings, Identity, Mail, Building, Phone, Lock,
-    Backspace, Information, Present, Absent, Camera, Group
+    Backspace, Information, Present, Absent, Camera, Group, Exchange
 }
 
 @Composable
@@ -113,6 +113,12 @@ fun AppIcon(
                 Symbol.Refresh -> {
                     drawArc(color, 35f, 290f, false, Offset(4f, 4f), Size(16f, 16f), style = stroke)
                     path(20, 3, 20, 9, 14, 9)
+                }
+                Symbol.Exchange -> {
+                    path(3, 8, 21, 8, 17, 4)
+                    path(21, 8, 17, 12)
+                    path(21, 16, 3, 16, 7, 12)
+                    path(3, 16, 7, 20)
                 }
                 Symbol.Left -> path(15, 5, 8, 12, 15, 19)
                 Symbol.Right -> path(9, 5, 16, 12, 9, 19)
