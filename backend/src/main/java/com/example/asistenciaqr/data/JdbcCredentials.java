@@ -127,6 +127,12 @@ public class JdbcCredentials {
                 """, id, dni, template, photo, hash, pdf, utc(now));
     }
 
+    public void updateCardPhoto(UUID id, UUID photo, byte[] pdf) {
+        jdbc.update("""
+                UPDATE asistencia_qr.carne SET foto_id=?,pdf=? WHERE id=? AND revocado_en IS NULL
+                """, photo, pdf, id);
+    }
+
     public void revokeCard(String dni, Instant now) {
         jdbc.update("UPDATE asistencia_qr.carne SET revocado_en=? WHERE dni=? AND revocado_en IS NULL", utc(now), dni);
     }

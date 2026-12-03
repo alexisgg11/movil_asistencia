@@ -1,34 +1,54 @@
 package com.example.asistenciaqr;
 
+import com.example.asistenciaqr.application.LaborAccess;
 import com.example.asistenciaqr.application.LaborPeople;
 import com.example.asistenciaqr.application.LegacyPhotoImport;
 import com.example.asistenciaqr.data.JdbcWorkers;
 import com.example.asistenciaqr.data.ProfilePhotos;
 import com.example.asistenciaqr.domain.LaborModels.Draft;
 import com.example.asistenciaqr.domain.RuleViolation;
+import com.google.zxing.BinaryBitmap;
+import com.google.zxing.RGBLuminanceSource;
+import com.google.zxing.ReaderException;
+import com.google.zxing.common.HybridBinarizer;
+import com.google.zxing.qrcode.QRCodeReader;
+import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.UUID;
 import javax.imageio.ImageIO;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
+import org.apache.pdfbox.rendering.PDFRenderer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.RestClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @EnabledIfEnvironmentVariable(named = "QR_PHOTO_TEST_DB_URL", matches = "jdbc:postgresql:.*")
 class PhotoStorageIntegrationTest {
+    private static final String ADMIN_DNI = "99000502";
+    private static final String ADMIN_PASSWORD = "Prueba-de-documentos-123";
+
+    @LocalServerPort int port;
+    @Autowired LaborAccess access;
     @Autowired LaborPeople people;
     @Autowired JdbcWorkers workers;
     @Autowired ProfilePhotos photos;
@@ -41,6 +61,10 @@ class PhotoStorageIntegrationTest {
         properties.add("spring.datasource.username", () -> System.getenv("QR_PHOTO_TEST_DB_USER"));
         properties.add("spring.datasource.password", () -> System.getenv("QR_PHOTO_TEST_DB_PASSWORD"));
         properties.add("PROFILE_STORAGE_PATH", () -> System.getenv("QR_PHOTO_TEST_STORAGE"));
+        properties.add("server.address", () -> "127.0.0.1");
+        properties.add("ADMIN_DNI", () -> ADMIN_DNI);
+        properties.add("ADMIN_NAME", () -> "Administración de prueba");
+        properties.add("ADMIN_PASSWORD", () -> ADMIN_PASSWORD);
     }
 
     @Test
@@ -83,5 +107,75 @@ class PhotoStorageIntegrationTest {
         assertThat(ImageIO.read(new ByteArrayInputStream(restored)).getWidth()).isEqualTo(800);
         assertThat(new String(people.issueCard(dni, false).pdf(), 0, 5, StandardCharsets.US_ASCII))
                 .isEqualTo("%PDF-");
+    }
+
+    @Test
+    void downloadRefreshesTheOfficialPortraitWithoutReplacingTheQr() throws Exception {
+        String dni = "90000502";
+        long area = people.addArea("Operaciones de prueba").id();
+        long role = people.addJob(area, "Auxiliar de prueba").id();
+        people.save(new Draft(dni, "Valeria", "De prueba", "carne@example.test",
+                area, role, null, null, null, null, null), true);
+        people.upload(dni, photo(Color.RED, 240, 120), true);
+        var issued = people.issueCard(dni, false);
+        assertThat(portraitColor(issued.pdf()).getRed()).isGreaterThan(240);
+        String qr = readQr(issued.pdf());
+        String hash = jdbc.queryForObject("SELECT token_hash FROM asistencia_qr.carne WHERE id=?",
+                String.class, issued.id());
+        String admin = access.login(ADMIN_DNI, ADMIN_PASSWORD, null, "127.0.0.1").token();
+
+        var newPhoto = people.upload(dni, photo(Color.BLUE, 120, 240), true).fotoOficial();
+        byte[] downloaded = downloadCard(dni, admin);
+        assertThat(portraitColor(downloaded).getBlue()).isGreaterThan(240);
+        assertThat(readQr(downloaded)).isEqualTo(qr);
+        assertThat(jdbc.queryForList("SELECT token_hash FROM asistencia_qr.carne WHERE dni=?",
+                String.class, dni)).containsExactly(hash);
+        assertThat(jdbc.queryForObject("SELECT foto_id FROM asistencia_qr.carne WHERE id=? AND revocado_en IS NULL",
+                UUID.class, issued.id())).isEqualTo(newPhoto);
+
+        people.upload(dni, photo(Color.GREEN, 140, 140), false);
+        assertThat(downloadCard(dni, admin)).isEqualTo(downloaded);
+    }
+
+    private byte[] downloadCard(String dni, String token) {
+        return RestClient.create("http://127.0.0.1:" + port).get()
+                .uri("/api/laboral/personas/{dni}/carne.pdf", dni)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .retrieve().body(byte[].class);
+    }
+
+    private static byte[] photo(Color color, int width, int height) throws IOException {
+        var image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        var graphics = image.createGraphics();
+        try {
+            graphics.setColor(color);
+            graphics.fillRect(0, 0, width, height);
+        } finally {
+            graphics.dispose();
+        }
+        try (var bytes = new ByteArrayOutputStream()) {
+            ImageIO.write(image, "png", bytes);
+            return bytes.toByteArray();
+        }
+    }
+
+    private static Color portraitColor(byte[] pdf) throws IOException {
+        try (var document = Loader.loadPDF(pdf)) {
+            var resources = document.getPage(0).getResources();
+            var portrait = (PDImageXObject) resources.getXObject(resources.getXObjectNames().iterator().next());
+            var image = portrait.getImage();
+            return new Color(image.getRGB(image.getWidth() / 2, image.getHeight() / 2));
+        }
+    }
+
+    private static String readQr(byte[] pdf) throws IOException, ReaderException {
+        try (var document = Loader.loadPDF(pdf)) {
+            var image = new PDFRenderer(document).renderImageWithDPI(0, 240);
+            int width = image.getWidth();
+            int height = image.getHeight();
+            int[] pixels = image.getRGB(0, 0, width, height, null, 0, width);
+            var source = new RGBLuminanceSource(width, height, pixels);
+            return new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(source))).getText();
+        }
     }
 }
