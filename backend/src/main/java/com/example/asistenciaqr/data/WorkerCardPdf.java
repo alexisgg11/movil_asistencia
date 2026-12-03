@@ -6,10 +6,21 @@ import com.google.zxing.BarcodeFormat;
 import com.google.zxing.qrcode.QRCodeWriter;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.List;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.contentstream.operator.Operator;
+import org.apache.pdfbox.contentstream.operator.OperatorName;
+import org.apache.pdfbox.cos.COSFloat;
+import org.apache.pdfbox.cos.COSName;
+import org.apache.pdfbox.cos.COSNumber;
+import org.apache.pdfbox.pdfparser.PDFStreamParser;
+import org.apache.pdfbox.pdfwriter.ContentStreamWriter;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.PDResources;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.pdmodel.common.PDStream;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts.FontName;
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
@@ -59,6 +70,57 @@ public class WorkerCardPdf {
         } catch (IOException ex) {
             throw new IllegalStateException("No se pudo generar el PDF del carné.", ex);
         }
+    }
+
+    public byte[] replacePhoto(byte[] issuedPdf, byte[] photo) {
+        try (var document = Loader.loadPDF(issuedPdf); var output = new ByteArrayOutputStream()) {
+            var page = document.getPage(0);
+            var parser = new PDFStreamParser(page);
+            List<Object> content;
+            try {
+                content = parser.parse();
+            } finally {
+                parser.close();
+            }
+            var portrait = PDImageXObject.createFromByteArray(document, photo, "retrato.jpg");
+            replacePortrait(content, page.getResources(), portrait);
+
+            var stream = new PDStream(document);
+            try (var encoded = stream.createOutputStream(COSName.FLATE_DECODE)) {
+                new ContentStreamWriter(encoded).writeTokens(content);
+            }
+            page.setContents(stream);
+            document.save(output);
+            return output.toByteArray();
+        } catch (IOException ex) {
+            throw new IllegalStateException("No se pudo actualizar la foto del carné.", ex);
+        }
+    }
+
+    private static void replacePortrait(List<Object> content, PDResources resources, PDImageXObject portrait)
+            throws IOException {
+        // El retrato es la única imagen del carné. El QR forma parte del dibujo vectorial.
+        for (int index = 6; index + 2 < content.size(); index++) {
+            if (content.get(index) instanceof Operator transform && OperatorName.CONCAT.equals(transform.getName())
+                    && content.get(index + 1) instanceof COSName name && resources.isImageXObject(name)
+                    && content.get(index + 2) instanceof Operator draw && OperatorName.DRAW_OBJECT.equals(draw.getName())) {
+                int matrix = index - 6;
+                float oldWidth = ((COSNumber) content.get(matrix)).floatValue();
+                float oldHeight = ((COSNumber) content.get(matrix + 3)).floatValue();
+                float x = ((COSNumber) content.get(matrix + 4)).floatValue();
+                float y = ((COSNumber) content.get(matrix + 5)).floatValue();
+                float fit = Math.max(oldWidth, oldHeight) / Math.max(portrait.getWidth(), portrait.getHeight());
+                float width = portrait.getWidth() * fit;
+                float height = portrait.getHeight() * fit;
+                content.set(matrix, new COSFloat(width));
+                content.set(matrix + 3, new COSFloat(height));
+                content.set(matrix + 4, new COSFloat(x + (oldWidth - width) / 2));
+                content.set(matrix + 5, new COSFloat(y + (oldHeight - height) / 2));
+                resources.put(name, portrait);
+                return;
+            }
+        }
+        throw new IOException("No se encontró el retrato del carné.");
     }
 
     private static void qr(PDPageContentStream out, String code, float width, float height) throws IOException {

@@ -155,7 +155,7 @@ public class LaborPeople {
         Worker worker = worker(dni);
         if (!worker.activa()) throw invalid("Activa la ficha antes de emitir el carné.");
         var current = credentials.activeCard(dni);
-        if (current.isPresent() && !replace) return current.get();
+        if (current.isPresent() && !replace) return refreshCardPhoto(current.get(), worker.fotoOficial());
         if (worker.fotoOficial() == null) throw invalid("Carga una foto oficial antes de emitir el carné.");
         if (worker.area() == null || worker.cargo() == null) throw invalid("Selecciona el área y cargo del trabajador.");
         var format = credentials.format();
@@ -174,9 +174,19 @@ public class LaborPeople {
         credentials.revokeCard(dni, clock.instant());
     }
 
+    @Transactional
     public Card card(String dni) {
-        return credentials.activeCard(dni).orElseThrow(() ->
+        workers.lock(dni);
+        var current = credentials.activeCard(dni).orElseThrow(() ->
                 new RuleViolation(NOT_FOUND, "CARNE_NO_ENCONTRADO", "Emite el carné para descargarlo."));
+        return refreshCardPhoto(current, worker(dni).fotoOficial());
+    }
+
+    private Card refreshCardPhoto(Card current, UUID officialPhoto) {
+        if (officialPhoto == null || officialPhoto.equals(current.foto())) return current;
+        byte[] updated = pdf.replacePhoto(current.pdf(), photo(current.dni(), officialPhoto));
+        credentials.updateCardPhoto(current.id(), officialPhoto, updated);
+        return new Card(current.id(), current.dni(), officialPhoto, updated, current.revocadoEn());
     }
 
     public List<CatalogItem> areas() { return workers.areas(); }
