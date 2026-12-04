@@ -48,7 +48,7 @@ internal data class DocumentFile(val name: String, val type: String, val bytes: 
 internal typealias SaveDocument = (DocumentFile) -> Unit
 
 @Composable
-fun LaborApp(model: LaborViewModel) {
+fun LaborApp(model: LaborViewModel, updateNotice: @Composable (Modifier) -> Unit = {}) {
     val state by model.state.collectAsStateWithLifecycle()
     val account = state.session
     val snackbar = remember { SnackbarHostState() }
@@ -70,9 +70,10 @@ fun LaborApp(model: LaborViewModel) {
     ) { insets ->
         Box(Modifier.fillMaxSize().padding(insets), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
+                if (account != null) updateNotice(Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
                 if (state.busy && account != null) LinearProgressIndicator(Modifier.fillMaxWidth())
                 when {
-                    account == null -> LaborLogin(state, model::login)
+                    account == null -> LaborLogin(state, model::login, updateNotice)
                     state.tab == LaborTab.SCANNER -> LaborReader(state, model)
                     state.tab == LaborTab.PEOPLE -> LaborPeopleScreen(state, model, save)
                     state.tab == LaborTab.HISTORY -> LaborHistoryScreen(state, model, save, own = !account.canReport)
@@ -166,7 +167,11 @@ private fun LaborNavigation(account: LaborSession, current: LaborTab, enabled: B
 }
 
 @Composable
-private fun LaborLogin(state: LaborState, submit: (String, String) -> Unit) {
+private fun LaborLogin(
+    state: LaborState,
+    submit: (String, String) -> Unit,
+    updateNotice: @Composable (Modifier) -> Unit
+) {
     val remembered = state.remembered
     var dni by rememberSaveable { mutableStateOf("") }
     var usePassword by rememberSaveable { mutableStateOf(false) }
@@ -188,6 +193,7 @@ private fun LaborLogin(state: LaborState, submit: (String, String) -> Unit) {
                 LaborBrand()
                 Text("Asistencia QR", style = MaterialTheme.typography.titleSmall, color = DeepBlue)
             }
+            updateNotice(Modifier)
             if (remembered == null) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Inicia sesión", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, color = DeepBlue)
