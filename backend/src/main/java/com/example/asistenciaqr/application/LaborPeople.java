@@ -139,7 +139,25 @@ public class LaborPeople {
         UUID photo = UUID.randomUUID();
         byte[] jpeg = photos.normalize(bytes);
         workers.savePhoto(dni, photo, clock.instant(), official, jpeg);
+        if (official) refreshActiveCardPhoto(dni, photo);
         return worker(dni);
+    }
+
+    @Transactional
+    public Worker approveProfilePhoto(String dni, UUID photo) {
+        workers.lock(dni);
+        Worker current = worker(dni);
+        if (!Objects.equals(photo, current.foto())) {
+            throw new RuleViolation(CONFLICT, "FOTO_DESACTUALIZADA",
+                    "La ficha tiene una foto nueva. Vuelve a abrirla para revisarla.");
+        }
+        workers.approvePhoto(dni, photo);
+        refreshActiveCardPhoto(dni, photo);
+        return worker(dni);
+    }
+
+    private void refreshActiveCardPhoto(String dni, UUID photo) {
+        credentials.activeCard(dni).ifPresent(card -> refreshCardPhoto(card, photo));
     }
 
     public byte[] photo(String dni, UUID id) {

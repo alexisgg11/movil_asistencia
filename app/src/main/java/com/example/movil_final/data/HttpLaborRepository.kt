@@ -111,6 +111,9 @@ class HttpLaborRepository(endpoint: String?) : LaborRepository {
             session.token, bytes = payload, media = "multipart/form-data; boundary=$boundary").obj().worker()
     }
 
+    override suspend fun approvePhoto(session: LaborSession, dni: String, photo: String): WorkerRecord =
+        request("PUT", "/personas/$dni/foto-oficial", session, json("foto" to photo)).obj().worker()
+
     override suspend fun invite(session: LaborSession, worker: WorkerRecord, reset: Boolean): DeliveryStatus =
         request("POST", "/personas/${worker.form.dni}/invitacion?restablecer=$reset", session).obj().delivery()
 

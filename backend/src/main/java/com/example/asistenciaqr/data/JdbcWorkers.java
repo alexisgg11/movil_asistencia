@@ -168,6 +168,11 @@ public class JdbcWorkers {
                 """, photo, official, photo, dni);
     }
 
+    public void approvePhoto(String dni, UUID photo) {
+        jdbc.update("UPDATE asistencia_qr.foto_perfil SET aprobada=true WHERE dni=? AND id=?", dni, photo);
+        jdbc.update("UPDATE asistencia_qr.trabajador SET foto_oficial_id=? WHERE dni=?", photo, dni);
+    }
+
     public boolean ownsPhoto(String dni, UUID photo) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM asistencia_qr.foto_perfil WHERE dni=? AND id=?)

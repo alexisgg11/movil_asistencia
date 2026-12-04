@@ -143,6 +143,14 @@ public class LaborController {
         return people.upload(dni, imagen.getBytes(), true);
     }
 
+    @PutMapping("/personas/{dni}/foto-oficial")
+    public Worker approvePhoto(@RequestHeader(value=AUTH, required=false) String authorization,
+                               @PathVariable @Pattern(regexp=DNI) String dni,
+                               @Valid @RequestBody PhotoApproval input) {
+        access.require(authorization, PEOPLE);
+        return people.approveProfilePhoto(dni, input.foto());
+    }
+
     @GetMapping("/personas/{dni}/foto/{id}")
     public ResponseEntity<byte[]> workerPhoto(@RequestHeader(value=AUTH, required=false) String authorization,
                                               @PathVariable @Pattern(regexp=DNI) String dni, @PathVariable UUID id) {
@@ -351,6 +359,7 @@ public class LaborController {
     public record LoginInput(@NotBlank @Pattern(regexp=DNI) String dni, @NotBlank @Size(max=128) String clave,
                              @Size(max=43) String vinculoAnterior) {}
     public record Toggle(boolean activo) {}
+    public record PhotoApproval(@NotNull UUID foto) {}
     public record Name(@NotBlank @Size(max=100) String nombre) {}
 
     @JsonIgnoreProperties("codigo")

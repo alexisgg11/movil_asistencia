@@ -159,6 +159,7 @@ interface LaborRepository {
     suspend fun addCatalog(session: LaborSession, name: String, area: Long?): CatalogOption
     suspend fun photo(session: LaborSession, dni: String, id: String): ByteArray
     suspend fun uploadPhoto(session: LaborSession, dni: String?, bytes: ByteArray): WorkerRecord
+    suspend fun approvePhoto(session: LaborSession, dni: String, photo: String): WorkerRecord
     suspend fun invite(session: LaborSession, worker: WorkerRecord, reset: Boolean): DeliveryStatus
     suspend fun retryMail(session: LaborSession, worker: WorkerRecord): DeliveryStatus
     suspend fun card(session: LaborSession, worker: WorkerRecord, replace: Boolean): WorkerRecord
