@@ -6,7 +6,7 @@ Aplicación Android en Kotlin y API Spring Boot con PostgreSQL. Android usa una 
 
 Descarga el APK firmado, ábrelo en Android e inicia sesión con una cuenta habilitada. El archivo ya incluye la URL pública de Railway. Si tienes una versión anterior, instala el nuevo APK sobre esa instalación para actualizar. [Descargar la última versión para Android](https://github.com/alexisgg11/movil_asistencia/releases/latest/download/AsistenciaQR.apk)
 
-Desde la versión 1.3.1, **Actualizar** aparece cuando GitHub publica una compilación más reciente. Pulsa el botón para descargar el APK con el administrador de descargas de Android. Ábrelo desde la notificación o desde **Descargas** y confirma la instalación. [Administrador de descargas de Android](https://developer.android.com/reference/android/app/DownloadManager)
+Desde la versión 1.3.2, la app muestra **Actualizar** cuando GitHub publica una compilación más reciente. El botón abre la descarga directa del APK en el navegador del teléfono. Cuando termine, abre el archivo descargado y confirma la instalación en Android.
 
 ## Stack
 

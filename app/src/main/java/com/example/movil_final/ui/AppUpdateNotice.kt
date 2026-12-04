@@ -1,14 +1,13 @@
 package com.example.movil_final.ui
 
-import android.app.DownloadManager
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,14 +43,9 @@ internal fun AppUpdateHost(
     }
 
     content(state) {
-        if (state.downloaded) {
-            try {
-                context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS))
-            } catch (_: RuntimeException) {
-                model.showMessage("Abre la carpeta Descargas de Android y selecciona el APK.")
-            }
-        } else {
-            model.download()
+        model.openLatestDownload { url ->
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)
+            context.startActivity(intent)
         }
     }
 }
@@ -59,22 +53,15 @@ internal fun AppUpdateHost(
 @Composable
 internal fun AppUpdateNotice(state: AppUpdateState, update: () -> Unit, modifier: Modifier = Modifier) {
     val release = state.release ?: return
-    val progress = state.progress
-    val title = when {
-        progress != null -> "Descargando actualización…"
-        state.downloaded -> "APK ${release.version} descargado"
-        else -> "Versión ${release.version} disponible"
-    }
     Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(9.dp),
         color = MaterialTheme.colorScheme.primaryContainer) {
         Column(Modifier.padding(horizontal = 11.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f), color = DeepBlue, style = MaterialTheme.typography.titleSmall)
-                SecondaryAction(if (state.downloaded) "Descargas" else "Actualizar", update,
-                    enabled = progress == null, icon = Symbol.Download)
+                Text("Versión ${release.version} disponible", Modifier.weight(1f),
+                    color = DeepBlue, style = MaterialTheme.typography.titleSmall)
+                SecondaryAction("Actualizar", update, enabled = !state.openingDownload, icon = Symbol.Download)
             }
-            if (progress != null) LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
             state.message?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }

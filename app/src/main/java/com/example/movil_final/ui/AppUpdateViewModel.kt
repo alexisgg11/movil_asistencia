@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.example.movil_final.BuildConfig
 import com.example.movil_final.data.AppRelease
 import com.example.movil_final.data.GitHubApkUpdates
-import com.example.movil_final.data.UpdateApks
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,21 +14,17 @@ import kotlinx.coroutines.launch
 
 internal data class AppUpdateState(
     val release: AppRelease? = null,
-    val progress: Int? = null,
-    val downloaded: Boolean = false,
+    val openingDownload: Boolean = false,
     val message: String? = null
 )
 
-internal class AppUpdateViewModel(
-    private val releases: GitHubApkUpdates,
-    private val apks: UpdateApks
-) : ViewModel() {
+internal class AppUpdateViewModel(private val releases: GitHubApkUpdates) : ViewModel() {
     private val mutable = MutableStateFlow(AppUpdateState())
     val state = mutable.asStateFlow()
     private var checking: Job? = null
 
     fun check() {
-        if (checking?.isActive == true || mutable.value.progress != null) return
+        if (checking?.isActive == true || mutable.value.openingDownload) return
         checking = viewModelScope.launch {
             val latest = try {
                 latestUpdate()
@@ -42,34 +37,24 @@ internal class AppUpdateViewModel(
         }
     }
 
-    fun download() {
-        val offer = mutable.value.release ?: return
-        if (mutable.value.progress != null) return
+    fun openLatestDownload(open: (String) -> Unit) {
+        if (mutable.value.release == null || mutable.value.openingDownload) return
         checking?.cancel()
-        mutable.value = AppUpdateState(release = offer, progress = 0)
+        mutable.update { it.copy(openingDownload = true, message = null) }
         viewModelScope.launch {
             try {
                 val latest = latestUpdate()
-                if (latest == null) {
-                    mutable.value = AppUpdateState()
-                    return@launch
-                }
-                mutable.update { it.copy(release = latest) }
-                apks.download(latest) { percent -> mutable.update { it.copy(progress = percent) } }
-                mutable.value = AppUpdateState(release = latest, downloaded = true)
+                mutable.value = AppUpdateState(release = latest)
+                latest?.let { open(it.url) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                mutable.update { it.copy(progress = null, message = "No se pudo descargar la actualización. Inténtalo de nuevo.") }
+                mutable.update { it.copy(openingDownload = false, message = "No se pudo abrir la descarga. Inténtalo de nuevo.") }
             }
         }
     }
 
-    fun showMessage(message: String) {
-        mutable.update { it.copy(message = message) }
-    }
-
-    private suspend fun latestUpdate() = releases.latest()?.takeIf {
+    private suspend fun latestUpdate(): AppRelease? = releases.latest()?.takeIf {
         it.isNewerThan(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong())
     }
 }
