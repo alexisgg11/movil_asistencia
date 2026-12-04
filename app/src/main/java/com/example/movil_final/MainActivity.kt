@@ -10,7 +10,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.movil_final.data.AndroidRememberedQr
 import com.example.movil_final.data.GitHubApkUpdates
 import com.example.movil_final.data.HttpLaborRepository
-import com.example.movil_final.data.UpdateApks
 import com.example.movil_final.data.apiEndpoint
 import com.example.movil_final.ui.AppUpdateHost
 import com.example.movil_final.ui.AppUpdateNotice
@@ -31,8 +30,7 @@ class MainActivity : ComponentActivity() {
                 LaborViewModel(HttpLaborRepository(apiEndpoint()), AndroidRememberedQr(applicationContext))
             }
             val updates: AppUpdateViewModel = viewModel {
-                val releases = GitHubApkUpdates()
-                AppUpdateViewModel(releases, UpdateApks(applicationContext))
+                AppUpdateViewModel(GitHubApkUpdates())
             }
             AsistenciaQrTheme {
                 AppUpdateHost(updates) { state, download ->

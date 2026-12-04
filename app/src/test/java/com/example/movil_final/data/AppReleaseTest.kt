@@ -21,5 +21,5 @@ class AppReleaseTest {
     }
 
     private fun release(version: String, build: Long? = null) =
-        AppRelease(version, build, "https://example.test/update.apk", 1024)
+        AppRelease(version, build, "https://example.test/update.apk")
 }
