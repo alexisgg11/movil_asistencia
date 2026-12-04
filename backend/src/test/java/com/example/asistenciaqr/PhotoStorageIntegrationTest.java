@@ -1,13 +1,13 @@
 package com.example.asistenciaqr;
 
-import com.example.asistenciaqr.application.LaborAccess;
-import com.example.asistenciaqr.application.LaborPeople;
-import com.example.asistenciaqr.application.LegacyPhotoImport;
-import com.example.asistenciaqr.data.JdbcWorkers;
-import com.example.asistenciaqr.data.ProfilePhotos;
-import com.example.asistenciaqr.domain.LaborModels.Draft;
-import com.example.asistenciaqr.domain.LaborModels.Worker;
-import com.example.asistenciaqr.domain.RuleViolation;
+import com.example.asistenciaqr.error.RuleViolation;
+import com.example.asistenciaqr.model.labor.PeopleModels.Draft;
+import com.example.asistenciaqr.model.labor.PeopleModels.Worker;
+import com.example.asistenciaqr.repository.jdbc.JdbcWorkers;
+import com.example.asistenciaqr.service.LaborAccess;
+import com.example.asistenciaqr.service.LaborPeople;
+import com.example.asistenciaqr.service.LegacyPhotoImport;
+import com.example.asistenciaqr.storage.ProfilePhotos;
 import com.google.zxing.BinaryBitmap;
 import com.google.zxing.RGBLuminanceSource;
 import com.google.zxing.ReaderException;
@@ -32,14 +32,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.core.io.ByteArrayResource;
-import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
