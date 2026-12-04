@@ -13,6 +13,7 @@ import com.example.asistenciaqr.repository.jdbc.JdbcCredentials;
 import com.example.asistenciaqr.repository.jdbc.JdbcWorkers;
 import com.example.asistenciaqr.storage.ProfilePhotos;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -139,8 +140,9 @@ public class LaborPeople {
         UUID photo = UUID.randomUUID();
         byte[] jpeg = photos.normalize(bytes);
         workers.savePhoto(dni, photo, clock.instant(), official, jpeg);
-        if (official) refreshActiveCardPhoto(dni, photo);
-        return worker(dni);
+        Worker updated = worker(dni);
+        refreshActiveCardPhoto(updated);
+        return updated;
     }
 
     @Transactional
@@ -152,12 +154,13 @@ public class LaborPeople {
                     "La ficha tiene una foto nueva. Vuelve a abrirla para revisarla.");
         }
         workers.approvePhoto(dni, photo);
-        refreshActiveCardPhoto(dni, photo);
-        return worker(dni);
+        Worker updated = worker(dni);
+        refreshActiveCardPhoto(updated);
+        return updated;
     }
 
-    private void refreshActiveCardPhoto(String dni, UUID photo) {
-        credentials.activeCard(dni).ifPresent(card -> refreshCardPhoto(card, photo));
+    private void refreshActiveCardPhoto(Worker worker) {
+        credentials.activeCard(worker.dni()).ifPresent(card -> refreshCardPhoto(card, worker));
     }
 
     public byte[] photo(String dni, UUID id) {
@@ -173,16 +176,18 @@ public class LaborPeople {
         Worker worker = worker(dni);
         if (!worker.activa()) throw invalid("Activa la ficha antes de emitir el carné.");
         var current = credentials.activeCard(dni);
-        if (current.isPresent() && !replace) return refreshCardPhoto(current.get(), worker.fotoOficial());
+        if (current.isPresent() && !replace) return refreshCardPhoto(current.get(), worker);
         if (worker.fotoOficial() == null) throw invalid("Carga una foto oficial antes de emitir el carné.");
         if (worker.area() == null || worker.cargo() == null) throw invalid("Selecciona el área y cargo del trabajador.");
         var format = credentials.format();
         String token = OpaqueTokens.create();
-        UUID id = UUID.randomUUID();
-        byte[] bytes = pdf.render(format, worker, photo(dni, worker.fotoOficial()), LaborAccess.CARNE + token);
-        credentials.revokeCard(dni, clock.instant());
-        credentials.saveCard(id, dni, format.id(), worker.fotoOficial(), OpaqueTokens.digest(token), bytes, clock.instant());
-        return new Card(id, dni, worker.fotoOficial(), bytes, null);
+        UUID photoId = cardPhoto(worker);
+        byte[] bytes = pdf.render(format, worker, photo(dni, photoId), LaborAccess.CARNE + token);
+        Instant now = clock.instant();
+        Card card = new Card(UUID.randomUUID(), dni, worker.fotoOficial(), photoId, bytes, null);
+        credentials.revokeCard(dni, now);
+        credentials.saveCard(card, format.id(), OpaqueTokens.digest(token), now);
+        return card;
     }
 
     @Transactional
@@ -197,14 +202,24 @@ public class LaborPeople {
         workers.lock(dni);
         var current = credentials.activeCard(dni).orElseThrow(() ->
                 new RuleViolation(NOT_FOUND, "CARNE_NO_ENCONTRADO", "Emite el carné para descargarlo."));
-        return refreshCardPhoto(current, worker(dni).fotoOficial());
+        return refreshCardPhoto(current, worker(dni));
     }
 
-    private Card refreshCardPhoto(Card current, UUID officialPhoto) {
-        if (officialPhoto == null || officialPhoto.equals(current.foto())) return current;
-        byte[] updated = pdf.replacePhoto(current.pdf(), photo(current.dni(), officialPhoto));
-        credentials.updateCardPhoto(current.id(), officialPhoto, updated);
-        return new Card(current.id(), current.dni(), officialPhoto, updated, current.revocadoEn());
+    private Card refreshCardPhoto(Card current, Worker worker) {
+        UUID latestPhoto = cardPhoto(worker);
+        UUID officialPhoto = Objects.requireNonNullElse(worker.fotoOficial(), current.foto());
+        boolean refreshPdf = latestPhoto != null && !latestPhoto.equals(current.fotoPdf());
+        if (!refreshPdf && officialPhoto.equals(current.foto())) return current;
+
+        byte[] bytes = refreshPdf ? pdf.replacePhoto(current.pdf(), photo(worker.dni(), latestPhoto)) : current.pdf();
+        Card updated = new Card(current.id(), current.dni(), officialPhoto,
+                refreshPdf ? latestPhoto : current.fotoPdf(), bytes, current.revocadoEn());
+        credentials.updateCardPhoto(updated);
+        return updated;
+    }
+
+    private static UUID cardPhoto(Worker worker) {
+        return worker.foto() == null ? worker.fotoOficial() : worker.foto();
     }
 
     public List<CatalogItem> areas() { return workers.areas(); }

@@ -9,7 +9,7 @@ public final class CredentialModels {
 
     public record Format(short id, float anchoMm, float altoMm, String marca) {}
 
-    public record Card(UUID id, String dni, UUID foto, byte[] pdf, Instant revocadoEn) {}
+    public record Card(UUID id, String dni, UUID foto, UUID fotoPdf, byte[] pdf, Instant revocadoEn) {}
 
     public record Invitation(UUID id, String dni, String correo, Instant venceEn, Instant utilizadaEn,
                              Instant revocadaEn, boolean restablecimiento) {}
