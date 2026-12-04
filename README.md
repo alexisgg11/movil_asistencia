@@ -6,6 +6,8 @@ Aplicación Android en Kotlin y API Spring Boot con PostgreSQL. Android usa una 
 
 Descarga el APK firmado, ábrelo en Android e inicia sesión con una cuenta habilitada. El archivo ya incluye la URL pública de Railway. Si tienes una versión anterior, instala el nuevo APK sobre esa instalación para actualizar. [Descargar la última versión para Android](https://github.com/alexisgg11/movil_asistencia/releases/latest/download/AsistenciaQR.apk)
 
+Desde la versión 1.3, **Actualizar** aparece cuando GitHub publica una versión más reciente. Pulsa el botón para descargar el APK y confirma la instalación en Android. En la primera actualización, Android puede pedir que autorices a Asistencia QR como origen de instalación. [Permisos de instalación en Android](https://developer.android.com/reference/android/content/pm/PackageManager#canRequestPackageInstalls())
+
 ## Stack
 
 | Capa | Tecnología | Para qué se usa |
@@ -167,3 +169,4 @@ Para activar la consulta de DNI, configura `APISPERU_TOKEN` en Railway. El formu
 - Usa un `versionName` visible, como `1.2` o `1.2.1`, e incrementa `versionCode` en cada publicación. Firma con la misma clave de distribución para actualizar las instalaciones existentes.
 - Integra el cambio de versión por PR. Etiqueta en GitHub el commit integrado que corresponde al APK verificado, por ejemplo `v1.2`.
 - Adjunta el APK firmado como `AsistenciaQR.apk` y marca el Release como el más reciente. Conserva ese nombre de archivo en las siguientes versiones para que el mismo enlace de las invitaciones siga descargando el APK vigente.
+- Indica la compilación en la etiqueta del archivo, por ejemplo `versionCode=5`, o en las notas del Release, por ejemplo `compilación 5`. Así el aviso de la app puede distinguir compilaciones con el mismo número de versión visible.
