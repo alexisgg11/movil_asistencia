@@ -24,4 +24,3 @@ val Typography = Typography(
     labelMedium = roboto(12, 16, FontWeight.Medium),
     labelSmall = roboto(11, 15)
 )
-

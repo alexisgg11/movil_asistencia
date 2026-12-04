@@ -7,16 +7,16 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.movil_final.data.AndroidRememberedQr
-import com.example.movil_final.data.GitHubApkUpdates
-import com.example.movil_final.data.HttpLaborRepository
-import com.example.movil_final.data.apiEndpoint
-import com.example.movil_final.ui.AppUpdateHost
-import com.example.movil_final.ui.AppUpdateNotice
-import com.example.movil_final.ui.AppUpdateViewModel
-import com.example.movil_final.ui.LaborViewModel
-import com.example.movil_final.ui.LaborApp
+import com.example.movil_final.data.device.AndroidRememberedQr
+import com.example.movil_final.data.remote.HttpLaborRepository
+import com.example.movil_final.data.remote.apiEndpoint
+import com.example.movil_final.data.update.GitHubApkUpdates
+import com.example.movil_final.ui.navigation.LaborApp
+import com.example.movil_final.ui.navigation.LaborViewModel
 import com.example.movil_final.ui.theme.AsistenciaQrTheme
+import com.example.movil_final.ui.update.AppUpdateHost
+import com.example.movil_final.ui.update.AppUpdateNotice
+import com.example.movil_final.ui.update.AppUpdateViewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

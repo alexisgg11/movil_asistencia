@@ -1,6 +1,6 @@
 package com.example.asistenciaqr;
 
-import com.example.asistenciaqr.application.AccessService;
+import com.example.asistenciaqr.service.AccessService;
 import java.time.Clock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;

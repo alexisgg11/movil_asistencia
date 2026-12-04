@@ -30,4 +30,3 @@ private val shapes = Shapes(
 fun AsistenciaQrTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = colors, typography = Typography, shapes = shapes, content = content)
 }
-
