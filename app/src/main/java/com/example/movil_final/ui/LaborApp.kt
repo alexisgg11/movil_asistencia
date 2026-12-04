@@ -328,7 +328,7 @@ private fun documentSaver(message: (String) -> Unit): SaveDocument {
             scope.launch {
                 val saved = withContext(Dispatchers.IO) {
                     runCatching {
-                        requireNotNull(context.contentResolver.openOutputStream(uri)).use { it.write(item.bytes) }
+                        requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(item.bytes) }
                     }.isSuccess
                 }
                 message(if (saved) "Archivo guardado." else "No se pudo guardar el archivo.")

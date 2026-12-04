@@ -248,13 +248,24 @@ private enum class CardChange(val label: String, val warning: String) {
     Replace("Reemitir", "El QR anterior dejará de funcionar para marcar asistencia. Se generará un carné con un QR nuevo.")
 }
 
+private data class CardPhotoReview(val photo: String, val download: Boolean)
+
 @Composable
 private fun CardManager(worker: WorkerRecord, state: LaborState, model: LaborViewModel, save: SaveDocument,
                         close: () -> Unit, update: (WorkerRecord) -> Unit) {
     val context = LocalContext.current
     var delivery by remember { mutableStateOf<DeliveryStatus?>(null) }
     var pendingChange by remember(worker.form.dni) { mutableStateOf<CardChange?>(null) }
+    var photoReview by remember(worker.form.dni) { mutableStateOf<CardPhotoReview?>(null) }
+    val profilePhoto = worker.photo?.takeIf { it != worker.officialPhoto }
     val picture = workerPhoto(worker, model)
+
+    fun downloadPdf() {
+        model.withAccount({ cardPdf(it, worker.form.dni) }) {
+            save(DocumentFile("carne-${worker.form.dni}.pdf", PDF, it))
+        }
+    }
+
     LaborDialog("Acceso y carné", close, busy = state.busy, message = state.message, actions = {
         SecondaryAction("Cancelar", close, enabled = !state.busy)
         PrimaryAction(if (worker.activated) "Restablecer clave" else "Emitir y enviar", {
@@ -280,7 +291,10 @@ private fun CardManager(worker: WorkerRecord, state: LaborState, model: LaborVie
         LaborField("Enviar a", worker.form.email, {}, enabled = false, trailing = Symbol.Mail)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         AccessStatus("Carné QR", if (worker.card) "Vigente" else "Por emitir")
-        if (worker.officialPhoto == null) {
+        if (profilePhoto != null) {
+            SecondaryAction("Usar foto de perfil", { photoReview = CardPhotoReview(profilePhoto, download = false) },
+                enabled = !state.busy && picture != null, icon = Symbol.Camera)
+        } else if (worker.officialPhoto == null) {
             Text("Carga una foto oficial tocando el avatar de la ficha.", color = MutedBlue)
         } else if (!worker.activated) {
             Text("Se adjuntará el carné en PDF junto con el enlace de activación.", color = MutedBlue,
@@ -294,11 +308,11 @@ private fun CardManager(worker: WorkerRecord, state: LaborState, model: LaborVie
             val padding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
             val hasCard = worker.card && !state.busy
             SecondaryAction("PDF", {
-                model.withAccount({ cardPdf(it, worker.form.dni) }) {
-                    save(DocumentFile("carne-${worker.form.dni}.pdf", PDF, it))
-                }
+                if (profilePhoto == null) downloadPdf()
+                else photoReview = CardPhotoReview(profilePhoto, download = true)
             }, Modifier.weight(.8f).semantics { contentDescription = "Descargar PDF" },
-                enabled = hasCard, icon = Symbol.Download, contentPadding = padding)
+                enabled = hasCard && (profilePhoto == null || picture != null), icon = Symbol.Download,
+                contentPadding = padding)
             SecondaryAction("Revocar", { pendingChange = CardChange.Revoke }, Modifier.weight(1.1f),
                 enabled = hasCard, icon = Symbol.Lock, contentPadding = padding)
             SecondaryAction(if (worker.card) "Reemitir" else "Emitir", {
@@ -322,6 +336,22 @@ private fun CardManager(worker: WorkerRecord, state: LaborState, model: LaborVie
                     Text("Reintentar envío")
                 }
             }
+        }
+    }
+    photoReview?.let { review ->
+        val dismiss = { if (!state.busy) photoReview = null }
+        LaborDialog("Validar foto del carné", dismiss, busy = state.busy, message = state.message, actions = {
+            SecondaryAction("Cancelar", dismiss, enabled = !state.busy)
+            PrimaryAction(if (review.download) "Validar y descargar" else "Validar foto", {
+                model.withAccount({ approvePhoto(it, worker.form.dni, review.photo) }) { result ->
+                    update(result)
+                    photoReview = null
+                    if (review.download) downloadPdf()
+                }
+            }, enabled = !state.busy && review.photo == profilePhoto && picture != null)
+        }) {
+            LaborAvatar(picture, worker.name, 72)
+            Text("Esta foto se usará en el carné. El QR vigente se conserva.", color = MutedBlue)
         }
     }
     pendingChange?.let { change ->

@@ -6,6 +6,7 @@ import com.example.asistenciaqr.application.LegacyPhotoImport;
 import com.example.asistenciaqr.data.JdbcWorkers;
 import com.example.asistenciaqr.data.ProfilePhotos;
 import com.example.asistenciaqr.domain.LaborModels.Draft;
+import com.example.asistenciaqr.domain.LaborModels.Worker;
 import com.example.asistenciaqr.domain.RuleViolation;
 import com.google.zxing.BinaryBitmap;
 import com.google.zxing.RGBLuminanceSource;
@@ -20,10 +21,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.UUID;
 import javax.imageio.ImageIO;
 import org.apache.pdfbox.Loader;
-import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -32,10 +33,14 @@ import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -110,7 +115,7 @@ class PhotoStorageIntegrationTest {
     }
 
     @Test
-    void downloadRefreshesTheOfficialPortraitWithoutReplacingTheQr() throws Exception {
+    void keepsThePdfAndQrInSyncWhenAnAdministratorChangesThePhoto() throws Exception {
         String dni = "90000502";
         long area = people.addArea("Operaciones de prueba").id();
         long role = people.addJob(area, "Auxiliar de prueba").id();
@@ -124,7 +129,20 @@ class PhotoStorageIntegrationTest {
                 String.class, issued.id());
         String admin = access.login(ADMIN_DNI, ADMIN_PASSWORD, null, "127.0.0.1").token();
 
-        var newPhoto = people.upload(dni, photo(Color.BLUE, 120, 240), true).fotoOficial();
+        var upload = new LinkedMultiValueMap<String, Object>();
+        upload.add("imagen", new ByteArrayResource(photo(Color.BLUE, 120, 240)) {
+            @Override public String getFilename() { return "foto.png"; }
+        });
+        var worker = client().post().uri("/api/laboral/personas/{dni}/foto", dni)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + admin)
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(upload).retrieve().body(Worker.class);
+        var newPhoto = worker.fotoOficial();
+        var activePhoto = jdbc.queryForObject("SELECT foto_id FROM asistencia_qr.carne WHERE id=?",
+                UUID.class, issued.id());
+        assertThat(activePhoto).isEqualTo(newPhoto);
+        var savedPdf = jdbc.queryForObject("SELECT pdf FROM asistencia_qr.carne WHERE id=?", byte[].class, issued.id());
+        assertThat(portraitColor(savedPdf).getBlue()).isGreaterThan(240);
         byte[] downloaded = downloadCard(dni, admin);
         assertThat(portraitColor(downloaded).getBlue()).isGreaterThan(240);
         assertThat(readQr(downloaded)).isEqualTo(qr);
@@ -133,12 +151,39 @@ class PhotoStorageIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT foto_id FROM asistencia_qr.carne WHERE id=? AND revocado_en IS NULL",
                 UUID.class, issued.id())).isEqualTo(newPhoto);
 
-        people.upload(dni, photo(Color.GREEN, 140, 140), false);
+        var pending = people.upload(dni, photo(Color.GREEN, 140, 140), false).foto();
         assertThat(downloadCard(dni, admin)).isEqualTo(downloaded);
+        assertThatThrownBy(() -> approvePhoto(dni, admin, newPhoto))
+                .isInstanceOf(HttpClientErrorException.Conflict.class);
+        approvePhoto(dni, admin, pending);
+        byte[] validated = downloadCard(dni, admin);
+        assertThat(portraitColor(validated).getGreen()).isGreaterThan(240);
+        assertThat(readQr(validated)).isEqualTo(qr);
+        assertThat(jdbc.queryForObject("SELECT foto_id FROM asistencia_qr.carne WHERE id=?",
+                UUID.class, issued.id())).isEqualTo(pending);
+
+        var replaced = people.issueCard(dni, true);
+        assertThat(portraitColor(replaced.pdf()).getGreen()).isGreaterThan(240);
+        assertThat(readQr(replaced.pdf())).isNotEqualTo(qr);
+        var activeCards = jdbc.queryForList("SELECT id FROM asistencia_qr.carne WHERE dni=? AND revocado_en IS NULL",
+                UUID.class, dni);
+        assertThat(activeCards).containsExactly(replaced.id());
+    }
+
+    private RestClient client() {
+        return RestClient.create("http://127.0.0.1:" + port);
+    }
+
+    private void approvePhoto(String dni, String token, UUID photo) {
+        client().put().uri("/api/laboral/personas/{dni}/foto-oficial", dni)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("foto", photo))
+                .retrieve().toBodilessEntity();
     }
 
     private byte[] downloadCard(String dni, String token) {
-        return RestClient.create("http://127.0.0.1:" + port).get()
+        return client().get()
                 .uri("/api/laboral/personas/{dni}/carne.pdf", dni)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .retrieve().body(byte[].class);
@@ -161,10 +206,9 @@ class PhotoStorageIntegrationTest {
 
     private static Color portraitColor(byte[] pdf) throws IOException {
         try (var document = Loader.loadPDF(pdf)) {
-            var resources = document.getPage(0).getResources();
-            var portrait = (PDImageXObject) resources.getXObject(resources.getXObjectNames().iterator().next());
-            var image = portrait.getImage();
-            return new Color(image.getRGB(image.getWidth() / 2, image.getHeight() / 2));
+            var image = new PDFRenderer(document).renderImageWithDPI(0, 144);
+            int centerY = Math.round(image.getHeight() * .389f - image.getWidth() * .179f);
+            return new Color(image.getRGB(image.getWidth() / 2, centerY));
         }
     }
 
