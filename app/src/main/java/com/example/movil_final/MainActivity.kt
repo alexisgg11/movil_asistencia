@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
             }
             val updates: AppUpdateViewModel = viewModel {
                 val releases = GitHubApkUpdates()
-                AppUpdateViewModel(releases, UpdateApks(applicationContext, releases))
+                AppUpdateViewModel(releases, UpdateApks(applicationContext))
             }
             AsistenciaQrTheme {
                 AppUpdateHost(updates) { state, download ->

@@ -5,9 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.movil_final.BuildConfig
 import com.example.movil_final.data.AppRelease
 import com.example.movil_final.data.GitHubApkUpdates
-import com.example.movil_final.data.InvalidUpdate
 import com.example.movil_final.data.UpdateApks
-import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,7 +16,7 @@ import kotlinx.coroutines.launch
 internal data class AppUpdateState(
     val release: AppRelease? = null,
     val progress: Int? = null,
-    val apk: File? = null,
+    val downloaded: Boolean = false,
     val message: String? = null
 )
 
@@ -57,23 +55,14 @@ internal class AppUpdateViewModel(
                     return@launch
                 }
                 mutable.update { it.copy(release = latest) }
-                val file = apks.download(latest) { percent -> mutable.update { it.copy(progress = percent) } }
-                mutable.value = AppUpdateState(release = latest, apk = file)
+                apks.download(latest) { percent -> mutable.update { it.copy(progress = percent) } }
+                mutable.value = AppUpdateState(release = latest, downloaded = true)
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (failure: Exception) {
-                val message = if (failure is InvalidUpdate) {
-                    "El APK descargado no coincide con la versión o la firma esperada."
-                } else {
-                    "No se pudo descargar la actualización. Inténtalo de nuevo."
-                }
-                mutable.update { it.copy(progress = null, message = message) }
+            } catch (_: Exception) {
+                mutable.update { it.copy(progress = null, message = "No se pudo descargar la actualización. Inténtalo de nuevo.") }
             }
         }
-    }
-
-    fun consumeApk() {
-        mutable.update { it.copy(apk = null) }
     }
 
     fun showMessage(message: String) {
