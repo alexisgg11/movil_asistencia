@@ -1,72 +1,50 @@
 package com.example.movil_final.data
 
+import android.app.DownloadManager
 import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageInfo
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.provider.Settings
-import androidx.core.content.FileProvider
-import androidx.core.content.pm.PackageInfoCompat
-import java.io.File
+import android.os.Environment
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-internal class UpdateFileProvider : FileProvider()
+internal class UpdateApks(context: Context) {
+    private val downloads = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
 
-internal class UpdateApks(private val context: Context, private val releases: GitHubApkUpdates) {
-    suspend fun download(release: AppRelease, progress: (Int) -> Unit): File = withContext(Dispatchers.IO) {
-        val directory = File(context.cacheDir, "app-updates")
-        if (!directory.isDirectory && !directory.mkdirs()) throw IOException("No hay espacio para la actualización.")
-        val file = File.createTempFile("update-", ".apk", directory)
-        try {
-            releases.download(release, file, progress)
-            verify(file, release)
-            directory.listFiles()?.filter { it != file && it.name.startsWith("update-") }?.forEach { it.delete() }
-            file
-        } catch (failure: Exception) {
-            file.delete()
-            throw failure
-        }
-    }
+    suspend fun download(release: AppRelease, progress: (Int) -> Unit): Unit = withContext(Dispatchers.IO) {
+        val request = DownloadManager.Request(Uri.parse(release.url))
+            .setTitle("Asistencia QR ${release.version}")
+            .setMimeType("application/vnd.android.package-archive")
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
 
-    @Suppress("DEPRECATION")
-    private fun verify(file: File, release: AppRelease) {
-        val manager = context.packageManager
-        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            PackageManager.GET_SIGNING_CERTIFICATES
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val build = release.build?.let { "-$it" }.orEmpty()
+            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,
+                "AsistenciaQR-${release.version}$build.apk")
         } else {
-            PackageManager.GET_SIGNATURES
+            @Suppress("DEPRECATION")
+            request.setVisibleInDownloadsUi(true)
         }
-        val installed = manager.getPackageInfo(context.packageName, flags)
-        val downloaded = manager.getPackageArchiveInfo(file.absolutePath, flags) ?: throw InvalidUpdate()
-        val installedBuild = PackageInfoCompat.getLongVersionCode(installed)
-        val downloadedBuild = PackageInfoCompat.getLongVersionCode(downloaded)
-        if (downloaded.packageName != installed.packageName || downloadedBuild <= installedBuild
-            || (release.build != null && release.build != downloadedBuild)
-            || downloaded.versionName != release.version
-            || downloaded.signers().isEmpty() || downloaded.signers() != installed.signers()) {
-            throw InvalidUpdate()
+
+        val id = downloads.enqueue(request)
+        val query = DownloadManager.Query().setFilterById(id)
+        while (true) {
+            downloads.query(query).use { cursor ->
+                if (cursor == null || !cursor.moveToFirst()) throw IOException("La descarga ya no está disponible.")
+                when (cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
+                    DownloadManager.STATUS_SUCCESSFUL -> return@withContext
+                    DownloadManager.STATUS_FAILED -> {
+                        val reason = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+                        if (reason == DownloadManager.ERROR_FILE_ALREADY_EXISTS) return@withContext
+                        throw IOException("Android no pudo descargar el APK.")
+                    }
+                }
+                val bytes = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                progress((100.0 * bytes / release.size).toInt().coerceIn(0, 100))
+            }
+            delay(700)
         }
     }
-
-    @Suppress("DEPRECATION")
-    private fun PackageInfo.signers() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        signingInfo?.apkContentsSigners.orEmpty().toSet()
-    } else {
-        signatures.orEmpty().toSet()
-    }
-}
-
-internal fun installPermission(context: Context): Intent? {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()) return null
-    return Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", context.packageName, null))
-}
-
-internal fun installerIntent(context: Context, apk: File): Intent {
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", apk)
-    return Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 }
