@@ -103,34 +103,36 @@ public class JdbcCredentials {
 
     public Optional<Card> activeCard(String dni) {
         return jdbc.query("""
-                SELECT id,dni,foto_id,pdf,revocado_en FROM asistencia_qr.carne WHERE dni=? AND revocado_en IS NULL
+                SELECT id,dni,foto_id,COALESCE(foto_pdf_id,foto_id) AS foto_pdf_id,pdf,revocado_en
+                FROM asistencia_qr.carne WHERE dni=? AND revocado_en IS NULL
                 """, JdbcCredentials::card, dni).stream().findFirst();
     }
 
     public Optional<Card> readCard(String hash) {
         return jdbc.query("""
-                SELECT id,dni,foto_id,NULL::bytea AS pdf,revocado_en
+                SELECT id,dni,foto_id,COALESCE(foto_pdf_id,foto_id) AS foto_pdf_id,NULL::bytea AS pdf,revocado_en
                 FROM asistencia_qr.carne WHERE token_hash=? AND revocado_en IS NULL
                 """, JdbcCredentials::card, hash).stream().findFirst();
     }
 
     public Optional<Card> inspectCard(UUID id) {
         return jdbc.query("""
-                SELECT id,dni,foto_id,NULL::bytea AS pdf,revocado_en FROM asistencia_qr.carne WHERE id=?
+                SELECT id,dni,foto_id,COALESCE(foto_pdf_id,foto_id) AS foto_pdf_id,NULL::bytea AS pdf,revocado_en
+                FROM asistencia_qr.carne WHERE id=?
                 """, JdbcCredentials::card, id).stream().findFirst();
     }
 
-    public void saveCard(UUID id, String dni, short template, UUID photo, String hash, byte[] pdf, Instant now) {
+    public void saveCard(Card card, short template, String hash, Instant now) {
         jdbc.update("""
-                INSERT INTO asistencia_qr.carne (id,dni,formato_id,foto_id,token_hash,pdf,emitido_en)
-                VALUES (?,?,?,?,?,?,?)
-                """, id, dni, template, photo, hash, pdf, utc(now));
+                INSERT INTO asistencia_qr.carne (id,dni,formato_id,foto_id,foto_pdf_id,token_hash,pdf,emitido_en)
+                VALUES (?,?,?,?,?,?,?,?)
+                """, card.id(), card.dni(), template, card.foto(), card.fotoPdf(), hash, card.pdf(), utc(now));
     }
 
-    public void updateCardPhoto(UUID id, UUID photo, byte[] pdf) {
+    public void updateCardPhoto(Card card) {
         jdbc.update("""
-                UPDATE asistencia_qr.carne SET foto_id=?,pdf=? WHERE id=? AND revocado_en IS NULL
-                """, photo, pdf, id);
+                UPDATE asistencia_qr.carne SET foto_id=?,foto_pdf_id=?,pdf=? WHERE id=? AND revocado_en IS NULL
+                """, card.foto(), card.fotoPdf(), card.pdf(), card.id());
     }
 
     public void revokeCard(String dni, Instant now) {
@@ -209,7 +211,7 @@ public class JdbcCredentials {
 
     private static Card card(ResultSet row, int at) throws SQLException {
         return new Card(row.getObject("id", UUID.class), row.getString("dni"), row.getObject("foto_id", UUID.class),
-                row.getBytes("pdf"), instant(row, "revocado_en"));
+                row.getObject("foto_pdf_id", UUID.class), row.getBytes("pdf"), instant(row, "revocado_en"));
     }
 
     private static Invitation invitation(ResultSet row, int at) throws SQLException {

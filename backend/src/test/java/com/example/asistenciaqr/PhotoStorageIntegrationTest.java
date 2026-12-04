@@ -115,7 +115,7 @@ class PhotoStorageIntegrationTest {
     }
 
     @Test
-    void keepsThePdfAndQrInSyncWhenAnAdministratorChangesThePhoto() throws Exception {
+    void usesTheLatestProfilePhotoForThePdfAndKeepsTheOfficialPhotoForTheReader() throws Exception {
         String dni = "90000502";
         long area = people.addArea("Operaciones de prueba").id();
         long role = people.addJob(area, "Auxiliar de prueba").id();
@@ -152,7 +152,22 @@ class PhotoStorageIntegrationTest {
                 UUID.class, issued.id())).isEqualTo(newPhoto);
 
         var pending = people.upload(dni, photo(Color.GREEN, 140, 140), false).foto();
-        assertThat(downloadCard(dni, admin)).isEqualTo(downloaded);
+        byte[] latest = downloadCard(dni, admin);
+        assertThat(portraitColor(latest).getGreen()).isGreaterThan(240);
+        assertThat(readQr(latest)).isEqualTo(qr);
+        assertThat(jdbc.queryForObject("SELECT foto_pdf_id FROM asistencia_qr.carne WHERE id=?",
+                UUID.class, issued.id())).isEqualTo(pending);
+        assertThat(people.worker(dni).fotoOficial()).isEqualTo(newPhoto);
+        assertThat(jdbc.queryForObject("SELECT foto_id FROM asistencia_qr.carne WHERE id=?",
+                UUID.class, issued.id())).isEqualTo(newPhoto);
+
+        jdbc.update("UPDATE asistencia_qr.carne SET foto_pdf_id=NULL,pdf=? WHERE id=?", downloaded, issued.id());
+        byte[] repaired = downloadCard(dni, admin);
+        assertThat(portraitColor(repaired).getGreen()).isGreaterThan(240);
+        assertThat(readQr(repaired)).isEqualTo(qr);
+        assertThat(jdbc.queryForObject("SELECT foto_pdf_id FROM asistencia_qr.carne WHERE id=?",
+                UUID.class, issued.id())).isEqualTo(pending);
+
         assertThatThrownBy(() -> approvePhoto(dni, admin, newPhoto))
                 .isInstanceOf(HttpClientErrorException.Conflict.class);
         approvePhoto(dni, admin, pending);
@@ -162,8 +177,12 @@ class PhotoStorageIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT foto_id FROM asistencia_qr.carne WHERE id=?",
                 UUID.class, issued.id())).isEqualTo(pending);
 
+        var latestProfile = people.upload(dni, photo(Color.YELLOW, 240, 120), false).foto();
         var replaced = people.issueCard(dni, true);
+        assertThat(portraitColor(replaced.pdf()).getRed()).isGreaterThan(240);
         assertThat(portraitColor(replaced.pdf()).getGreen()).isGreaterThan(240);
+        assertThat(replaced.fotoPdf()).isEqualTo(latestProfile);
+        assertThat(replaced.foto()).isEqualTo(pending);
         assertThat(readQr(replaced.pdf())).isNotEqualTo(qr);
         var activeCards = jdbc.queryForList("SELECT id FROM asistencia_qr.carne WHERE dni=? AND revocado_en IS NULL",
                 UUID.class, dni);
