@@ -38,6 +38,8 @@ Desde la versión 1.3.2, la app muestra **Actualizar** cuando GitHub publica una
 
 | Proyecto | Carpetas | Responsabilidad |
 | --- | --- | --- |
+| Android | `MainActivity.kt`, `app/AsistenciaApp.kt` | La actividad delega el arranque en `AsistenciaApp.kt`, donde se configuran la ventana, el tema y las dependencias. |
+| Android | `ui/navigation` | Estado de la sesión y navegación entre módulos. |
 | Android | `ui/login`, `ui/qr`, `ui/attendance`, `ui/history`, `ui/dashboard`, `ui/people`, `ui/profile`, `ui/settings` | Pantallas y diálogos de cada módulo. Los controles compartidos están en `ui/components`. |
 | Android | `domain/model`, `domain/repository`, `data/remote`, `data/device`, `data/update` | Modelos, contratos de acceso a datos y adaptadores. |
 | Spring Boot | `controller/labor`, `dto/labor`, `service`, `model/labor` | Rutas HTTP, solicitudes validadas, reglas de negocio y modelos laborales. |
